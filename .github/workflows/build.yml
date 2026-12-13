@@ -51,22 +51,6 @@ jobs:
           unzip -l app/build/outputs/apk/release/app-release.apk | grep -E "\.so$|classes"
           ls -la app/build/outputs/apk/release/
 
-      - name: Upload build log
-        if: always()
-        run: |
-          [ -f build.log ] || echo "Build failed before Gradle ran (see Actions page)" > build.log
-          git config user.name "junction-ci"
-          git config user.email "ci@users.noreply.github.com"
-          cp build.log /tmp/build.log
-          git fetch origin ci-logs || true
-          git checkout --orphan ci-logs-new
-          git rm -rf --cached . > /dev/null
-          rm -rf -- * .gitignore .github 2>/dev/null || true
-          cp /tmp/build.log build-${{ github.run_number }}.log
-          git add build-${{ github.run_number }}.log
-          git commit -m "Build ${{ github.run_number }} log"
-          git push -f origin ci-logs-new:ci-logs
-
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk Junction-${{ github.run_number }}.apk
 
@@ -83,3 +67,19 @@ jobs:
           body: "Download Junction-${{ github.run_number }}.apk on your phone and open it to install or update."
           files: Junction-${{ github.run_number }}.apk
           make_latest: true
+
+      - name: Upload build log
+        if: always()
+        run: |
+          [ -f build.log ] || echo "Build failed before Gradle ran (see Actions page)" > build.log
+          git config user.name "junction-ci"
+          git config user.email "ci@users.noreply.github.com"
+          cp build.log /tmp/build.log
+          git fetch origin ci-logs || true
+          git checkout --orphan ci-logs-new
+          git rm -rf --cached . > /dev/null
+          rm -rf -- * .gitignore .github 2>/dev/null || true
+          cp /tmp/build.log build-${{ github.run_number }}.log
+          git add build-${{ github.run_number }}.log
+          git commit -m "Build ${{ github.run_number }} log"
+          git push -f origin ci-logs-new:ci-logs
