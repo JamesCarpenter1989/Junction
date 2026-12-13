@@ -504,6 +504,10 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
     private fun swanVariables(): Array<Variable> {
         val pgxp = if (Prefs.pgxp) "true" else "false"
         return arrayOf(
+            // The recompiler marks a fixed 4 KB-aligned buffer executable, which fails on phones
+            // with 16 KB memory pages (crash at start). The cached interpreter needs no such buffer.
+            Variable("swanstation_CPU_ExecutionMode", "CachedInterpreter"),
+            Variable("swanstation_CPU_FastmemMode", "Disabled"),
             Variable("swanstation_GPU_Renderer", if (Prefs.swanSoftware) "Software" else "OpenGL"),
             Variable("swanstation_GPU_ResolutionScale", Prefs.swanScale.toString()),
             Variable("swanstation_GPU_TrueColor", "true"),
