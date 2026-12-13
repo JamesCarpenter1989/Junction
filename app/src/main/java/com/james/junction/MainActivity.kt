@@ -61,7 +61,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.launch
 
-private data class CrashNotice(val switchedBack: Boolean, val report: String)
+private data class CrashNotice(val switchedBack: Boolean, val report: String, val badResume: Boolean = false)
 
 private var crashNotice by mutableStateOf<CrashNotice?>(null)
 
@@ -76,9 +76,11 @@ class MainActivity : ComponentActivity() {
             Prefs.running = ""
         } else if (stopped.isNotEmpty()) {
             Prefs.running = ""
-            val switched = stopped == "swan"
+            val badResume = Prefs.resuming.let { id -> Game.fromId(id)?.let { Store.quarantineAutosave(this, it) } } == true
+            Prefs.resuming = ""
+            val switched = stopped == "swan" && !badResume
             if (switched) Prefs.core = "rearmed"
-            crashNotice = CrashNotice(switched, CrashReport.collect(this, stopped))
+            crashNotice = CrashNotice(switched, CrashReport.collect(this, stopped), badResume)
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -214,7 +216,8 @@ private fun LibraryScreen(refresh: Int, bump: () -> Unit) {
             ) {
                 Text("The emulator stopped", style = Type.heading)
                 Text(
-                    if (n.switchedBack) "The Sharper emulator closed unexpectedly, so Junction has switched back to Standard. Your saves are safe. Copy the report and send it to Claude to get it fixed."
+                    if (n.badResume) "The emulator stopped while loading the Sharper autosave, so that autosave has been put aside. Your other saves and memory card are safe. Copy the report and send it to Claude."
+                    else if (n.switchedBack) "The Sharper emulator closed unexpectedly, so Junction has switched back to Standard. Your saves are safe. Copy the report and send it to Claude to get it fixed."
                     else "The game closed unexpectedly. Your saves are safe. Copy the report and send it to Claude if it keeps happening.",
                     style = Type.small
                 )

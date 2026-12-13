@@ -23,6 +23,19 @@ object Store {
     fun statesDir(c: Context, g: Game) =
         (if (activeCore(c) == "swan") File(c.filesDir, "states/${g.id}/swan") else File(c.filesDir, "states/${g.id}")).apply { mkdirs() }
 
+    /** Write to a temporary file then swap it in, so a save cut short never leaves a broken file. */
+    fun writeSafely(f: File, bytes: ByteArray) {
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    }
+
+    /** Put a game's Sharper autosave aside after it crashed the emulator while resuming. */
+    fun quarantineAutosave(c: Context, g: Game): Boolean {
+        val f = File(c.filesDir, "states/${g.id}/swan/slot$SLOT_AUTO.state")
+        return f.exists() && f.renameTo(File(f.parentFile, "slot$SLOT_AUTO.state.bad"))
+    }
+
     const val REARMED_LIB = "libpcsx_rearmed.so"
     const val SWAN_LIB = "libswanstation.so"
 

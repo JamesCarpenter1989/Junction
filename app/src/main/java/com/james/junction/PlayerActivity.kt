@@ -104,11 +104,13 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
         val sram = Store.sramFile(this, game).takeIf { it.exists() }?.readBytes()
         val resume = intent.getBooleanExtra(EXTRA_RESUME, false)
         val autosave = Store.stateFile(this, game, Store.SLOT_AUTO)
-        val initial = if (resume && autosave.exists()) {
+        coreName = Store.activeCore(this)
+        // SwanStation's hardware renderer isn't ready for a state at start-up, so Sharper loads the
+        // autosave a moment after the game is running instead.
+        val deferResume = coreName == "swan"
+        val initial = if (resume && autosave.exists() && !deferResume) {
             InitialState(autosave.readBytes(), Prefs.slotDisc(game, Store.SLOT_AUTO))
         } else null
-
-        coreName = Store.activeCore(this)
         val config = SessionConfig(
             coreFilePath = Store.coreLibrary(this).absolutePath,
             game = SessionConfig.GameSource.Path(launch.absolutePath),
@@ -128,6 +130,20 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
             session.errors.collect { e ->
                 errorText = "The game couldn't run (${e.message ?: e.javaClass.simpleName}). " +
                     "Check the disc files are complete, then try again."
+            }
+        }
+
+        if (resume && deferResume && autosave.exists()) {
+            lifecycleScope.launch {
+                delay(1200)
+                Prefs.resuming = game.id
+                runCatching {
+                    val disc = Prefs.slotDisc(game, Store.SLOT_AUTO)
+                    if (session.getAvailableDisks() > 1 && session.getCurrentDisk() != disc) session.changeDisk(disc)
+                    if (!session.unserializeState(autosave.readBytes())) showToast("Couldn't resume, starting fresh")
+                }
+                delay(4000)
+                Prefs.resuming = ""
             }
         }
 
@@ -343,8 +359,8 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
             val disc = runCatching { session.getCurrentDisk() }.getOrDefault(0)
             val shot = runCatching { withTimeoutOrNull(1500) { session.takeScreenshot(320, 240) } }.getOrNull()
             withContext(Dispatchers.IO) {
-                Store.stateFile(this@PlayerActivity, game, slot).writeBytes(state)
-                if (sram.isNotEmpty()) Store.sramFile(this@PlayerActivity, game).writeBytes(sram)
+                Store.writeSafely(Store.stateFile(this@PlayerActivity, game, slot), state)
+                if (sram.isNotEmpty()) Store.writeSafely(Store.sramFile(this@PlayerActivity, game), sram)
                 shot?.let { Store.saveThumb(this@PlayerActivity, game, slot, it) }
             }
             Prefs.setSlotMeta(game, slot, totalPlayMs(), disc)

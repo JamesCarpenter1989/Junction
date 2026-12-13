@@ -37,7 +37,7 @@ object CrashReport {
         sb.appendLine()
         sb.appendLine("--- log ---")
         runCatching { logcat(sb) }.onFailure { sb.appendLine("Log unavailable: ${it.message}") }
-        val text = sb.toString().take(30000)
+        val text = sb.toString().take(60000)
         runCatching { file(c).writeText(text) }
         return text
     }
@@ -71,13 +71,19 @@ object CrashReport {
         val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", "1500"))
         val lines = p.inputStream.bufferedReader().readLines()
         p.destroy()
-        val keep = lines.filter { l ->
+        val crash = lines.filter { it.contains(" F/") }.map { it.take(300) }
+        if (crash.isNotEmpty()) {
+            sb.appendLine("--- crash lines ---")
+            crash.takeLast(90).forEach { sb.appendLine(it) }
+            sb.appendLine("--- recent ---")
+        }
+        val keep = lines.filter { l -> !l.contains(" F/") && run {
             val lower = l.lowercase()
             lower.contains("libretro") || lower.contains("swan") || lower.contains("pcsx") ||
                 lower.contains("junction") || lower.contains("bios") || lower.contains(" e/") ||
-                lower.contains(" f/") || lower.contains("gl") || lower.contains("crash")
-        }
-        keep.takeLast(200).forEach { sb.appendLine(it) }
+                lower.contains("crash")
+        } }
+        keep.takeLast(120).forEach { sb.appendLine(it.take(300)) }
     }
 }
 

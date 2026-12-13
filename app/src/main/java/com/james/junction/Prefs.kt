@@ -55,6 +55,11 @@ object Prefs {
         get() = sp.getString("running", "") ?: ""
         set(v) { sp.edit().putString("running", v).commit() }
 
+    /** Game id while Sharper is loading its autosave; still set after a crash means the autosave caused it. */
+    var resuming: String
+        get() = sp.getString("resuming", "") ?: ""
+        set(v) { sp.edit().putString("resuming", v).commit() }
+
     /** SwanStation PGXP: fixes wobbly polygons and warping textures. */
     var pgxp: Boolean
         get() = sp.getBoolean("pgxp", true)
