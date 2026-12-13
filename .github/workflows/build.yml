@@ -47,9 +47,12 @@ jobs:
           ls -la app/src/main/jniLibs/arm64-v8a
           echo "== Gradle build"
           gradle :app:assembleRelease --stacktrace
+          echo "== APK contents (native libraries)"
+          unzip -l app/build/outputs/apk/release/app-release.apk | grep -E "\.so$|classes"
+          ls -la app/build/outputs/apk/release/
 
-      - name: Upload build log on failure
-        if: failure()
+      - name: Upload build log
+        if: always()
         run: |
           [ -f build.log ] || echo "Build failed before Gradle ran (see Actions page)" > build.log
           git config user.name "junction-ci"
@@ -61,7 +64,7 @@ jobs:
           rm -rf -- * .gitignore .github 2>/dev/null || true
           cp /tmp/build.log build-${{ github.run_number }}.log
           git add build-${{ github.run_number }}.log
-          git commit -m "Build ${{ github.run_number }} failed"
+          git commit -m "Build ${{ github.run_number }} log"
           git push -f origin ci-logs-new:ci-logs
 
       - name: Rename APK
