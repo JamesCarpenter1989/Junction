@@ -304,7 +304,7 @@ private fun SettingsScreen(onClose: () -> Unit) {
     var hasBios by remember { mutableStateOf(Store.hasBios(context)) }
     val biosPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
-            val msg = Store.importBios(context, uri)
+            val msg = try { Store.importBios(context, uri) } catch (e: Throwable) { "Couldn't add the BIOS: ${e.message ?: e.javaClass.simpleName}" }
             hasBios = Store.hasBios(context)
             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
         }

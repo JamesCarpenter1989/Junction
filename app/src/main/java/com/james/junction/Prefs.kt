@@ -23,8 +23,8 @@ object Prefs {
 
     /** Render 3D at twice the PS1's resolution. */
     var hdResolution: Boolean
-        get() = sp.getBoolean("hd", true)
-        set(v) = sp.edit().putBoolean("hd", v).apply()
+        get() = sp.getBoolean("hd2", false)
+        set(v) = sp.edit().putBoolean("hd2", v).apply()
 
     /** Screen filter: Smooth, Sharp, CRT or LCD. */
     var filter: String

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -268,49 +269,54 @@ fun ControlsOverlay(
     onQuickSave: () -> Unit,
     onQuickLoad: () -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().alpha(Prefs.controlOpacity.coerceIn(0.2f, 1f))) {
+    val base = Prefs.controlOpacity.coerceIn(0.2f, 1f)
+    // The D-pad and face buttons sit low where thumbs rest; everything else sits faintly at the top.
+    val faint = Modifier.alpha(0.45f)
+    BoxWithConstraints(Modifier.fillMaxSize().alpha(base)) {
         val gameWidth = maxHeight * 4f / 3f
         val strip = max((maxWidth - gameWidth) / 2, 168.dp)
-        val padSize = (strip - 20.dp).coerceAtMost(156.dp)
+        val padSize = (strip - 20.dp).coerceAtMost(150.dp)
 
         // Left strip
         Column(
-            Modifier.width(strip).fillMaxHeight().align(Alignment.CenterStart).padding(horizontal = 10.dp, vertical = 10.dp),
+            Modifier.width(strip).fillMaxHeight().align(Alignment.CenterStart).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Shoulder("L2", KeyEvent.KEYCODE_BUTTON_L2, send, Modifier.weight(1f).height(44.dp))
-                Shoulder("L1", KeyEvent.KEYCODE_BUTTON_L1, send, Modifier.weight(1f).height(44.dp))
-                TapButton("MENU", "Open menu", Modifier.weight(1f).height(44.dp), onTap = onMenu)
+            Row(Modifier.fillMaxWidth().then(faint), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Shoulder("L2", KeyEvent.KEYCODE_BUTTON_L2, send, Modifier.weight(1f).height(40.dp))
+                Shoulder("L1", KeyEvent.KEYCODE_BUTTON_L1, send, Modifier.weight(1f).height(40.dp))
+                TapButton("MENU", "Open menu", Modifier.weight(1f).height(40.dp), onTap = onMenu)
             }
-            DPad(padSize, send)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                HoldButton(KeyEvent.KEYCODE_BUTTON_SELECT, send, "Select", Modifier.weight(1f).height(40.dp), RoundedCornerShape(20.dp)) {
+            Row(Modifier.fillMaxWidth().then(faint), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HoldButton(KeyEvent.KEYCODE_BUTTON_SELECT, send, "Select", Modifier.weight(1f).height(36.dp), RoundedCornerShape(18.dp)) {
                     Text("SELECT", style = Type.button.copy(fontSize = Type.small.fontSize, color = J.text))
                 }
-                TapButton("Q.SAVE", "Quick save", Modifier.weight(1f).height(40.dp), onTap = onQuickSave)
+                TapButton("Q.SAVE", "Quick save", Modifier.weight(1f).height(36.dp), onTap = onQuickSave)
             }
+            Spacer(Modifier.weight(1f))
+            DPad(padSize, send)
         }
 
         // Right strip
         Column(
-            Modifier.width(strip).fillMaxHeight().align(Alignment.CenterEnd).padding(horizontal = 10.dp, vertical = 10.dp),
+            Modifier.width(strip).fillMaxHeight().align(Alignment.CenterEnd).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TapButton(if (fastForward) "${Prefs.ffSpeed}×" else "FAST", "Fast-forward", Modifier.weight(1f).height(44.dp), active = fastForward, onTap = onFastForward)
-                Shoulder("R1", KeyEvent.KEYCODE_BUTTON_R1, send, Modifier.weight(1f).height(44.dp))
-                Shoulder("R2", KeyEvent.KEYCODE_BUTTON_R2, send, Modifier.weight(1f).height(44.dp))
+            Row(Modifier.fillMaxWidth().then(if (fastForward) Modifier else faint), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TapButton(if (fastForward) "${Prefs.ffSpeed}×" else "FAST", "Fast-forward", Modifier.weight(1f).height(40.dp), active = fastForward, onTap = onFastForward)
+                Shoulder("R1", KeyEvent.KEYCODE_BUTTON_R1, send, Modifier.weight(1f).height(40.dp))
+                Shoulder("R2", KeyEvent.KEYCODE_BUTTON_R2, send, Modifier.weight(1f).height(40.dp))
             }
-            FaceButtons(padSize, send)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TapButton("Q.LOAD", "Quick load", Modifier.weight(1f).height(40.dp), onTap = onQuickLoad)
-                HoldButton(KeyEvent.KEYCODE_BUTTON_START, send, "Start", Modifier.weight(1f).height(40.dp), RoundedCornerShape(20.dp)) {
+            Row(Modifier.fillMaxWidth().then(faint), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TapButton("Q.LOAD", "Quick load", Modifier.weight(1f).height(36.dp), onTap = onQuickLoad)
+                HoldButton(KeyEvent.KEYCODE_BUTTON_START, send, "Start", Modifier.weight(1f).height(36.dp), RoundedCornerShape(18.dp)) {
                     Text("START", style = Type.button.copy(fontSize = Type.small.fontSize, color = J.text))
                 }
             }
+            Spacer(Modifier.weight(1f))
+            FaceButtons(padSize, send)
         }
     }
 }

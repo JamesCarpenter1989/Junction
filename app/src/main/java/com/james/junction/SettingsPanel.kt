@@ -63,10 +63,10 @@ fun SettingsPanel(inGame: Boolean = false, onChanged: () -> Unit = {}) {
                 Toggle(pgxp, "Fix wobbly 3D") { pgxp = it; Prefs.pgxp = it; onChanged() }
             }
         } else {
-            Tile("3D resolution", if (hd) "HD: twice the PS1's resolution" else "Original PS1 resolution") {
+            Tile("3D resolution", if (hd) "2×: sharper 3D models, but can look patchy over pre-rendered backgrounds" else "Original: best match for these games' pre-rendered backgrounds") {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Chip("1×", !hd) { hd = false; Prefs.hdResolution = false; onChanged() }
-                    Chip("2× HD", hd) { hd = true; Prefs.hdResolution = true; onChanged() }
+                    Chip("2×", hd) { hd = true; Prefs.hdResolution = true; onChanged() }
                 }
             }
         }
