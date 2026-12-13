@@ -84,6 +84,14 @@ fun GameMenu(
                     MenuTab.Editor -> EditorTab(actions)
                     MenuTab.Graphics -> Column(Modifier.verticalScroll(rememberScrollState())) {
                         SettingsPanel(inGame = true, onChanged = actions::settingsChanged)
+                        Gap(10.dp)
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        Pill("Copy log for Claude", {
+                            val text = CrashReport.collect(ctx, Store.activeCore(ctx), live = true)
+                            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Junction log", text))
+                            android.widget.Toast.makeText(ctx, "Log copied", android.widget.Toast.LENGTH_SHORT).show()
+                        }, Modifier.fillMaxWidth())
                         Gap(16.dp)
                     }
                     MenuTab.Disc -> DiscTab(actions, discs, currentDisc)

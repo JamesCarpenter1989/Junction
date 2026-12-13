@@ -264,59 +264,126 @@ private fun Shoulder(label: String, keyCode: Int, send: KeySender, modifier: Mod
 fun ControlsOverlay(
     send: KeySender,
     fastForward: Boolean,
+    escapeKeys: List<Int>,
     onMenu: () -> Unit,
     onFastForward: () -> Unit,
     onQuickSave: () -> Unit,
     onQuickLoad: () -> Unit,
 ) {
     val base = Prefs.controlOpacity.coerceIn(0.2f, 1f)
-    // The D-pad and face buttons sit low where thumbs rest; everything else sits faintly at the top.
+    // Pads sit a little below the middle; the small buttons sit faintly underneath them.
     val faint = Modifier.alpha(0.45f)
-    BoxWithConstraints(Modifier.fillMaxSize().alpha(base)) {
+    var drawer by remember { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val gameWidth = maxHeight * 4f / 3f
         val strip = max((maxWidth - gameWidth) / 2, 168.dp)
         val padSize = (strip - 20.dp).coerceAtMost(150.dp)
+        val small = Modifier.height(30.dp)
 
-        // Left strip
-        Column(
-            Modifier.width(strip).fillMaxHeight().align(Alignment.CenterStart).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(Modifier.fillMaxWidth().then(faint), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Shoulder("L2", KeyEvent.KEYCODE_BUTTON_L2, send, Modifier.weight(1f).height(40.dp))
-                Shoulder("L1", KeyEvent.KEYCODE_BUTTON_L1, send, Modifier.weight(1f).height(40.dp))
-                TapButton("MENU", "Open menu", Modifier.weight(1f).height(40.dp), onTap = onMenu)
-            }
-            Row(Modifier.fillMaxWidth().then(faint), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                HoldButton(KeyEvent.KEYCODE_BUTTON_SELECT, send, "Select", Modifier.weight(1f).height(36.dp), RoundedCornerShape(18.dp)) {
-                    Text("SELECT", style = Type.button.copy(fontSize = Type.small.fontSize, color = J.text))
+        Box(Modifier.fillMaxSize().alpha(base)) {
+            // Left strip
+            Column(
+                Modifier.width(strip).fillMaxHeight().align(Alignment.CenterStart).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)
+            ) {
+                DPad(padSize, send)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).then(faint), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallHold("L1", KeyEvent.KEYCODE_BUTTON_L1, send, Modifier.weight(1f).then(small))
+                    TapButton("MENU", "Open menu", Modifier.weight(1f).then(small), onTap = onMenu)
                 }
-                TapButton("Q.SAVE", "Quick save", Modifier.weight(1f).height(36.dp), onTap = onQuickSave)
-            }
-            Spacer(Modifier.weight(1f))
-            DPad(padSize, send)
-        }
-
-        // Right strip
-        Column(
-            Modifier.width(strip).fillMaxHeight().align(Alignment.CenterEnd).padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(Modifier.fillMaxWidth().then(if (fastForward) Modifier else faint), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TapButton(if (fastForward) "${Prefs.ffSpeed}×" else "FAST", "Fast-forward", Modifier.weight(1f).height(40.dp), active = fastForward, onTap = onFastForward)
-                Shoulder("R1", KeyEvent.KEYCODE_BUTTON_R1, send, Modifier.weight(1f).height(40.dp))
-                Shoulder("R2", KeyEvent.KEYCODE_BUTTON_R2, send, Modifier.weight(1f).height(40.dp))
-            }
-            Row(Modifier.fillMaxWidth().then(faint), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TapButton("Q.LOAD", "Quick load", Modifier.weight(1f).height(36.dp), onTap = onQuickLoad)
-                HoldButton(KeyEvent.KEYCODE_BUTTON_START, send, "Start", Modifier.weight(1f).height(36.dp), RoundedCornerShape(18.dp)) {
-                    Text("START", style = Type.button.copy(fontSize = Type.small.fontSize, color = J.text))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).then(faint)) {
+                    TapButton("MORE", "More buttons", Modifier.weight(1f).then(small)) { drawer = true }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            FaceButtons(padSize, send)
+
+            // Right strip
+            Column(
+                Modifier.width(strip).fillMaxHeight().align(Alignment.CenterEnd).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)
+            ) {
+                FaceButtons(padSize, send)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallHold("R1", KeyEvent.KEYCODE_BUTTON_R1, send, Modifier.weight(1f).then(small).then(faint))
+                    TapButton(if (fastForward) "${Prefs.ffSpeed}×" else "FAST", "Fast-forward", Modifier.weight(1f).then(small).then(if (fastForward) Modifier else faint), active = fastForward, onTap = onFastForward)
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).then(faint)) {
+                    SmallHold("START", KeyEvent.KEYCODE_BUTTON_START, send, Modifier.weight(1f).then(small))
+                }
+            }
         }
+
+        if (drawer) {
+            Box(Modifier.fillMaxSize().background(Color(0x73000000)).pointerInput(Unit) {
+                awaitEachGesture { awaitFirstDown(requireUnconsumed = false); val up = waitForUpOrCancellation(); if (up != null) drawer = false }
+            })
+            Column(
+                Modifier.width(300.dp).fillMaxHeight().align(Alignment.CenterStart)
+                    .background(Color(0xFF0A0908)).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("More buttons", style = Type.heading.copy(fontSize = Type.body.fontSize), modifier = Modifier.weight(1f))
+                    TapButton("✕", "Close more buttons", Modifier.size(40.dp)) { drawer = false }
+                }
+                DrawerHold("Run from battle", if (escapeKeys == listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)) "hold · L2 + R2" else "hold · L1 + R1", escapeKeys, send, accent = true) { drawer = false }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DrawerHold("L2", null, listOf(KeyEvent.KEYCODE_BUTTON_L2), send, Modifier.weight(1f)) { drawer = false }
+                    DrawerHold("R2", null, listOf(KeyEvent.KEYCODE_BUTTON_R2), send, Modifier.weight(1f)) { drawer = false }
+                    DrawerHold("SELECT", null, listOf(KeyEvent.KEYCODE_BUTTON_SELECT), send, Modifier.weight(1f)) { drawer = false }
+                }
+                TapButton("Quick save", "Quick save", Modifier.fillMaxWidth().height(44.dp)) { drawer = false; onQuickSave() }
+                TapButton("Quick load", "Quick load", Modifier.fillMaxWidth().height(44.dp)) { drawer = false; onQuickLoad() }
+                Spacer(Modifier.weight(1f))
+                Text("Run holds the escape buttons for this game for as long as you hold it.", style = Type.small)
+            }
+        }
+    }
+}
+
+/** A small held button with a larger touch area than it looks. */
+@Composable
+private fun SmallHold(label: String, keyCode: Int, send: KeySender, modifier: Modifier) {
+    HoldButton(keyCode, send, label, modifier, RoundedCornerShape(15.dp)) {
+        Text(label, style = Type.button.copy(fontSize = Type.small.fontSize, color = J.text), maxLines = 1)
+    }
+}
+
+/** Drawer button that holds one or more buttons while pressed, then closes the drawer. */
+@Composable
+private fun DrawerHold(
+    label: String,
+    sub: String?,
+    keys: List<Int>,
+    send: KeySender,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    accent: Boolean = false,
+    onDone: () -> Unit,
+) {
+    var pressed by remember { mutableStateOf(false) }
+    val haptic = rememberHaptic()
+    val shape = RoundedCornerShape(12.dp)
+    val a = currentAccent
+    Row(
+        modifier.height(44.dp).clip(shape)
+            .background(if (accent) a.color else if (pressed) PadPressed else Color(0xFF141210))
+            .border(1.dp, if (accent) a.color else Color(0xFF2B2622), shape)
+            .semantics { contentDescription = label }
+            .pointerInput(keys) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true; haptic(); keys.forEach { send(it, true) }
+                    waitForUpOrCancellation()
+                    pressed = false; keys.forEach { send(it, false) }
+                    onDone()
+                }
+            }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Text(label, style = Type.button.copy(color = if (accent) a.onColor else J.text), modifier = if (sub != null) Modifier.weight(1f) else Modifier, maxLines = 1)
+        if (sub != null) Text(sub, style = Type.small.copy(color = if (accent) a.onColor else J.muted), maxLines = 1)
     }
 }

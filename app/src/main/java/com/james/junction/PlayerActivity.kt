@@ -181,6 +181,8 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
                     ControlsOverlay(
                         send = ::sendKey,
                         fastForward = fastForward,
+                        escapeKeys = if (game == Game.FF9) listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)
+                            else listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1),
                         onMenu = ::openMenu,
                         onFastForward = ::toggleFastForward,
                         onQuickSave = { saveSlot(Store.SLOT_QUICK) },

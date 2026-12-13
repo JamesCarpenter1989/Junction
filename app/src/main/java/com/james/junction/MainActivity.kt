@@ -149,6 +149,17 @@ private fun LibraryScreen(refresh: Int, bump: () -> Unit) {
                         .combinedClickable(role = Role.Button, onClick = { showSettings = true }),
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = J.text) }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, J.line, RoundedCornerShape(22.dp))
+                        .combinedClickable(role = Role.Button, onClick = { (context as? android.app.Activity)?.finishAndRemoveTask() })
+                        .padding(start = 12.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = null, tint = J.text, modifier = Modifier.size(18.dp))
+                    Text("Close", style = Type.button.copy(fontSize = Type.body.fontSize, color = J.text))
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Game.entries.forEach { g ->

@@ -25,15 +25,15 @@ object CrashReport {
         )
     }
 
-    fun collect(c: Context, core: String): String {
+    fun collect(c: Context, core: String, live: Boolean = false): String {
         val sb = StringBuilder()
-        sb.appendLine("Junction crash report")
+        sb.appendLine(if (live) "Junction log (game running)" else "Junction crash report")
         sb.appendLine("Build: ${runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull()} (${BuildConfigCompat.versionCode(c)})")
         sb.appendLine("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
         sb.appendLine("Emulator: $core · scale ${Prefs.swanScale} · pgxp ${Prefs.pgxp} · software ${Prefs.swanSoftware}")
         sb.appendLine("BIOS: ${Store.biosLabel(c)}")
         sb.appendLine()
-        runCatching { exitInfo(c, sb) }.onFailure { sb.appendLine("Exit info unavailable: ${it.message}") }
+        if (!live) runCatching { exitInfo(c, sb) }.onFailure { sb.appendLine("Exit info unavailable: ${it.message}") }
         sb.appendLine()
         sb.appendLine("--- log ---")
         runCatching { logcat(sb) }.onFailure { sb.appendLine("Log unavailable: ${it.message}") }
