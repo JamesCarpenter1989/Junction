@@ -164,4 +164,68 @@ patch(root / "cpp/libretrodroid.cpp",
         glColorMask(jdMask[0], jdMask[1], jdMask[2], jdMask[3]);
 """, after=True)
 
+# Hardware frames: LibretroDroid showed its whole framebuffer texture even when the core drew a
+# different-sized frame into it, cropping or shrinking the picture (SwanStation at 2x-5x).
+# Keep the framebuffer at least as big as any frame, and sample only the part the frame covers.
+patch(root / "cpp/renderers/renderer.h",
+      "    virtual PassData getPassData(unsigned int layer) = 0;\n",
+      "    virtual std::pair<float, float> getTextureScale() { return {1.0F, 1.0F}; }\n")
+patch(root / "cpp/renderers/es3/framebufferrenderer.h",
+      "    void updateRenderedResolution(unsigned int width, unsigned int height) override;\n",
+      "    std::pair<float, float> getTextureScale() override;\n")
+patch(root / "cpp/renderers/es3/framebufferrenderer.cpp",
+      "    Renderer::onNewFrame(data, width, height, pitch);\n",
+      """    if (width > this->width || height > this->height) {
+        this->width = std::max(this->width, width);
+        this->height = std::max(this->height, height);
+        isDirty = true;
+    }
+""")
+patch(root / "cpp/renderers/es3/framebufferrenderer.cpp",
+      "void FramebufferRenderer::setShaders(ShaderManager::Chain shaders) {\n",
+      """std::pair<float, float> FramebufferRenderer::getTextureScale() {
+    if (width == 0 || height == 0 || lastFrameSize.first <= 0 || lastFrameSize.second <= 0) return {1.0F, 1.0F};
+    return {
+        std::min(1.0F, (float) lastFrameSize.first / (float) width),
+        std::min(1.0F, (float) lastFrameSize.second / (float) height)
+    };
+}
+
+""", after=False)
+fb = root / "cpp/renderers/es3/framebufferrenderer.cpp"
+t = fb.read_text()
+old = """    if (this->width != width || this->height != height) {
+        this->width = width;
+        this->height = height;
+        isDirty = true;
+    }"""
+new = """    // Only grow: the core may announce a smaller size than the frames it draws.
+    if (width > this->width || height > this->height) {
+        this->width = std::max(this->width, width);
+        this->height = std::max(this->height, height);
+        isDirty = true;
+    }"""
+if old in t:
+    t = t.replace(old, new, 1)
+if "#include <algorithm>" not in t:
+    t = t.replace("#include <stdexcept>\n", "#include <stdexcept>\n#include <algorithm>\n", 1)
+fb.write_text(t)
+patch(root / "cpp/video.cpp",
+      "        auto coordinates = videoLayout.getTextureCoordinates();\n",
+      """        auto coordinates = videoLayout.getTextureCoordinates();
+        if (i == 0) {
+            auto scale = renderer->getTextureScale();
+            for (size_t c = 0; c + 1 < coordinates.size(); c += 2) {
+                coordinates[c] *= scale.first;
+                coordinates[c + 1] *= scale.second;
+            }
+        }
+""", after=False)
+v = (root / "cpp/video.cpp").read_text()
+dup = "        auto coordinates = videoLayout.getTextureCoordinates();\n        if (i == 0) {"
+# the anchor line was inserted before the original one: drop the original duplicate declaration
+v = v.replace("        }\n        auto coordinates = videoLayout.getTextureCoordinates();\n        glVertexAttribPointer(shader.gvCoordinateHandle",
+              "        }\n        glVertexAttribPointer(shader.gvCoordinateHandle", 1)
+(root / "cpp/video.cpp").write_text(v)
+
 print("patch_libretrodroid: done")
