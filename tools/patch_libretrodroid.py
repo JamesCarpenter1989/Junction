@@ -107,4 +107,16 @@ patch(root / "cpp/environment.cpp",
     }
 """, after=False)
 
+# Cores may pass the disk control struct from their stack (SwanStation does); copy it instead of
+# keeping a pointer that goes stale, which crashed any later disc query.
+patch(root / "cpp/environment.cpp",
+      "            retro_disk_control_callback = static_cast<struct retro_disk_control_callback*>(data);\n",
+      """            static struct retro_disk_control_callback disk_control_copy;
+            disk_control_copy = *static_cast<struct retro_disk_control_callback*>(data);
+            retro_disk_control_callback = &disk_control_copy;
+""", after=False)
+text = (root / "cpp/environment.cpp").read_text()
+text = text.replace("            retro_disk_control_callback = static_cast<struct retro_disk_control_callback*>(data);\n", "", 1)
+(root / "cpp/environment.cpp").write_text(text)
+
 print("patch_libretrodroid: done")
