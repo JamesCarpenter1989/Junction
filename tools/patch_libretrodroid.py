@@ -97,4 +97,14 @@ patch(root / "java/com/swordfish/libretrodroid/session/LibretroDroidSession.kt",
 
 """, after=False)
 
+# Phones only have OpenGL ES. Refuse desktop OpenGL so cores (SwanStation) fall back to GLES
+# instead of compiling desktop shaders that the driver rejects.
+patch(root / "cpp/environment.cpp",
+      "    useHWAcceleration = true;\n    useDepth = hw_render_callback->depth;\n",
+      """    if (hw_render_callback->context_type == RETRO_HW_CONTEXT_OPENGL ||
+        hw_render_callback->context_type == RETRO_HW_CONTEXT_OPENGL_CORE) {
+        return false;
+    }
+""", after=False)
+
 print("patch_libretrodroid: done")

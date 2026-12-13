@@ -13,6 +13,18 @@ import java.util.Locale
 object CrashReport {
     fun file(c: Context) = File(c.filesDir, "last_crash.txt")
 
+    /** False when Android says the app was closed normally (e.g. swiped away); true if it crashed or we can't tell. */
+    fun wasCrash(c: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return true
+        val info = runCatching {
+            c.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(c.packageName, 0, 1).firstOrNull()
+        }.getOrNull() ?: return true
+        return info.reason in setOf(
+            ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE,
+            ApplicationExitInfo.REASON_ANR, ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
+        )
+    }
+
     fun collect(c: Context, core: String): String {
         val sb = StringBuilder()
         sb.appendLine("Junction crash report")

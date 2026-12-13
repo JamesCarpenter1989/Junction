@@ -72,7 +72,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
         val stopped = Prefs.running
-        if (stopped.isNotEmpty()) {
+        if (stopped.isNotEmpty() && !CrashReport.wasCrash(this)) {
+            Prefs.running = ""
+        } else if (stopped.isNotEmpty()) {
             Prefs.running = ""
             val switched = stopped == "swan"
             if (switched) Prefs.core = "rearmed"
