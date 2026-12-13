@@ -175,9 +175,10 @@ patch(root / "cpp/renderers/es3/framebufferrenderer.h",
       "    std::pair<float, float> getTextureScale() override;\n")
 patch(root / "cpp/renderers/es3/framebufferrenderer.cpp",
       "    Renderer::onNewFrame(data, width, height, pitch);\n",
-      """    if (width > this->width || height > this->height) {
-        this->width = std::max(this->width, width);
-        this->height = std::max(this->height, height);
+      """    // Match the framebuffer to the frames the core draws, so filters read the right pixel size.
+    if (width > 0 && height > 0 && (width != this->width || height != this->height)) {
+        this->width = width;
+        this->height = height;
         isDirty = true;
     }
 """)

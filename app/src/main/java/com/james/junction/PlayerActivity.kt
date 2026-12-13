@@ -317,6 +317,9 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
                 )
             }
         }
+        if (coreName == "swan") lifecycleScope.launch {
+            runCatching { session.updateVariables(Variable("swanstation_GPU_TextureFilter", Prefs.texFilter)) }
+        }
     }
 
     override fun changeDisc(index: Int) {
@@ -529,6 +532,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
             Variable("swanstation_GPU_Renderer", if (Prefs.swanSoftware) "Software" else "OpenGL"),
             Variable("swanstation_GPU_ResolutionScale", Prefs.swanScale.toString()),
             Variable("swanstation_GPU_TrueColor", "true"),
+            Variable("swanstation_GPU_TextureFilter", Prefs.texFilter),
             Variable("swanstation_GPU_PGXPEnable", pgxp),
             Variable("swanstation_GPU_PGXPCulling", pgxp),
             Variable("swanstation_GPU_PGXPTextureCorrection", pgxp),
@@ -557,6 +561,11 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
         "Sharp" -> ShaderConfig.Sharp
         "CRT" -> ShaderConfig.CRT
         "LCD" -> ShaderConfig.LCD
+        "Enhanced" -> ShaderConfig.CUT3(
+            staticSharpness = 1.0f,
+            blendMaxSharpness = 1.0f,
+            softEdgesSharpeningAmount = 1.5f,
+        )
         else -> ShaderConfig.CUT2()
     }
 }

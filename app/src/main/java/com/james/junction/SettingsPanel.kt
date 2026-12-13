@@ -1,5 +1,7 @@
 package com.james.junction
 
+import androidx.compose.foundation.horizontalScroll
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +28,7 @@ fun SettingsPanel(inGame: Boolean = false, onChanged: () -> Unit = {}) {
     var swanScale by remember { mutableIntStateOf(Prefs.swanScale) }
     var swSoft by remember { mutableStateOf(Prefs.swanSoftware) }
     var pgxp by remember { mutableStateOf(Prefs.pgxp) }
+    var texFilter by remember { mutableStateOf(Prefs.texFilter) }
     val swanReady = Store.swanInstalled(context) && Store.hasBios(context)
     val usingSwan = core == "swan" && swanReady
     var hd by remember { mutableStateOf(Prefs.hdResolution) }
@@ -63,6 +66,17 @@ fun SettingsPanel(inGame: Boolean = false, onChanged: () -> Unit = {}) {
             Tile("Fix wobbly 3D", "Steadies polygons and stops textures warping") {
                 Toggle(pgxp, "Fix wobbly 3D") { pgxp = it; Prefs.pgxp = it; onChanged() }
             }
+            Tile("3D textures", when (texFilter) {
+                "Bilinear" -> "Smooth: softens blocky textures on characters, monsters and the world map"
+                "xBR" -> "xBR: smooths and keeps edges crisp, the strongest effect"
+                else -> "Original: textures exactly as on the PS1"
+            }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Nearest" to "Original", "Bilinear" to "Smooth", "xBR" to "xBR").forEach { (v, label) ->
+                        Chip(label, texFilter == v) { texFilter = v; Prefs.texFilter = v; onChanged() }
+                    }
+                }
+            }
             Tile("Renderer", if (swSoft) "Software: original look, try this if Sharper won't start" else "Hardware: uses the phone's graphics chip for HD and the wobble fix") {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Chip("Hardware", !swSoft) { swSoft = false; Prefs.swanSoftware = false; onChanged() }
@@ -82,10 +96,11 @@ fun SettingsPanel(inGame: Boolean = false, onChanged: () -> Unit = {}) {
             "Sharp" -> "Crisp pixels"
             "CRT" -> "Old TV scanlines"
             "LCD" -> "Handheld screen grid"
+            "Enhanced" -> "Upscales the whole picture, backgrounds and FMVs too: cleaner edges, a slightly painted look"
             else -> "Smoothed edges, best with HD"
         }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Smooth", "Sharp", "CRT", "LCD").forEach { f ->
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Smooth", "Enhanced", "Sharp", "CRT", "LCD").forEach { f ->
                     Chip(f, filter == f) { filter = f; Prefs.filter = f; onChanged() }
                 }
             }

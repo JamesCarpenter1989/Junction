@@ -60,6 +60,11 @@ object Prefs {
         get() = sp.getString("resuming", "") ?: ""
         set(v) { sp.edit().putString("resuming", v).commit() }
 
+    /** SwanStation texture filter for 3D models: Nearest (original), Bilinear or xBR. */
+    var texFilter: String
+        get() = sp.getString("tex_filter", "Nearest") ?: "Nearest"
+        set(v) = sp.edit().putString("tex_filter", v).apply()
+
     /** SwanStation PGXP: fixes wobbly polygons and warping textures. */
     var pgxp: Boolean
         get() = sp.getBoolean("pgxp", true)
