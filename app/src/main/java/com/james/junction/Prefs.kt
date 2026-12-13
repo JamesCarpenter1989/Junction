@@ -35,6 +35,21 @@ object Prefs {
         get() = sp.getInt("ff", 3)
         set(v) = sp.edit().putInt("ff", v).apply()
 
+    /** Emulator core: "rearmed" (standard, no BIOS needed) or "swan" (sharper, needs a BIOS). */
+    var core: String
+        get() = sp.getString("core", "rearmed") ?: "rearmed"
+        set(v) = sp.edit().putString("core", v).apply()
+
+    /** SwanStation internal resolution multiplier. */
+    var swanScale: Int
+        get() = sp.getInt("swan_scale", 4)
+        set(v) = sp.edit().putInt("swan_scale", v).apply()
+
+    /** SwanStation PGXP: fixes wobbly polygons and warping textures. */
+    var pgxp: Boolean
+        get() = sp.getBoolean("pgxp", true)
+        set(v) = sp.edit().putBoolean("pgxp", v).apply()
+
     var haptics: Boolean
         get() = sp.getBoolean("haptics", true)
         set(v) = sp.edit().putBoolean("haptics", v).apply()

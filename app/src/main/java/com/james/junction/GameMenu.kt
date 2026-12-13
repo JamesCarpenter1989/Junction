@@ -38,11 +38,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 
-enum class MenuTab(val label: String) { Saves("Saves"), Cheats("Cheats"), Graphics("Graphics"), Disc("Disc") }
+enum class MenuTab(val label: String) { Saves("Saves"), Cheats("Cheats"), Editor("Editor"), Graphics("Graphics"), Disc("Disc") }
 
 /** Everything the menu needs from the running game. */
-interface GameMenuActions {
-    val game: Game
+interface GameMenuActions : EditorHost {
+    override val game: Game
     fun resume()
     fun quit()
     fun saveSlot(slot: Int)
@@ -81,8 +81,9 @@ fun GameMenu(
                 when (tab) {
                     MenuTab.Saves -> SavesTab(actions, slotsVersion)
                     MenuTab.Cheats -> CheatsTab(actions)
+                    MenuTab.Editor -> EditorTab(actions)
                     MenuTab.Graphics -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                        SettingsPanel(onChanged = actions::settingsChanged)
+                        SettingsPanel(inGame = true, onChanged = actions::settingsChanged)
                         Gap(16.dp)
                     }
                     MenuTab.Disc -> DiscTab(actions, discs, currentDisc)

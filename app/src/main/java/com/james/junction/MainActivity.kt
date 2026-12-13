@@ -38,6 +38,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -303,9 +304,9 @@ private fun SettingsScreen(onClose: () -> Unit) {
     var hasBios by remember { mutableStateOf(Store.hasBios(context)) }
     val biosPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
-            Store.importBios(context, uri)
+            val msg = Store.importBios(context, uri)
             hasBios = Store.hasBios(context)
-            Toast.makeText(context, if (hasBios) "BIOS added" else "That file doesn't look like a PS1 BIOS", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
         }
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -322,10 +323,10 @@ private fun SettingsScreen(onClose: () -> Unit) {
                 }
                 Gap(12.dp)
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsPanel()
+                    key(hasBios) { SettingsPanel() }
                     Tile(
                         "PS1 BIOS (optional)",
-                        if (hasBios) "BIOS added: best compatibility" else "Not needed. Games run without one, but a BIOS copied from your own console improves compatibility"
+                        if (hasBios) "${Store.biosLabel(context)} BIOS added. Better compatibility, and the Sharper emulator is unlocked" else "Optional. A PS1 or PS2 BIOS from your own console improves compatibility and unlocks the Sharper emulator"
                     ) { Pill(if (hasBios) "Replace" else "Add BIOS file", { biosPicker.launch(arrayOf("*/*")) }) }
                     Tile("About", "Junction ${context.packageManager.getPackageInfo(context.packageName, 0).versionName} · PS1 emulation by PCSX ReARMed · Cheat codes are for US (NTSC-U) discs") {}
                     Gap(20.dp)

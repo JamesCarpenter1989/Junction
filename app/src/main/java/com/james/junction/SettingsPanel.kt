@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /**
@@ -19,7 +20,13 @@ import androidx.compose.ui.unit.dp
  * Graphics tab. [onChanged] lets a running game apply changes straight away.
  */
 @Composable
-fun SettingsPanel(onChanged: () -> Unit = {}) {
+fun SettingsPanel(inGame: Boolean = false, onChanged: () -> Unit = {}) {
+    val context = LocalContext.current
+    var core by remember { mutableStateOf(Prefs.core) }
+    var swanScale by remember { mutableIntStateOf(Prefs.swanScale) }
+    var pgxp by remember { mutableStateOf(Prefs.pgxp) }
+    val swanReady = Store.swanInstalled(context) && Store.hasBios(context)
+    val usingSwan = core == "swan" && swanReady
     var hd by remember { mutableStateOf(Prefs.hdResolution) }
     var filter by remember { mutableStateOf(Prefs.filter) }
     var ff by remember { mutableIntStateOf(Prefs.ffSpeed) }
@@ -29,10 +36,38 @@ fun SettingsPanel(onChanged: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Tile("Accent colour", "Changes the whole app") { AccentPicker() }
 
-        Tile("3D resolution", if (hd) "HD: twice the PS1's resolution" else "Original PS1 resolution") {
+        Tile(
+            "Emulator",
+            when {
+                !Store.swanInstalled(context) -> "Standard. The sharper emulator isn't included in this build"
+                !Store.hasBios(context) -> "Standard. Add a BIOS in Settings to unlock Sharper"
+                core == "swan" -> "Sharper: HD up to 5×, no wobbly polygons" + if (inGame) ". Restart the game to switch" else ""
+                else -> "Standard: fast, no BIOS needed" + if (inGame) ". Restart the game to switch" else ""
+            }
+        ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip("1×", !hd) { hd = false; Prefs.hdResolution = false; onChanged() }
-                Chip("2× HD", hd) { hd = true; Prefs.hdResolution = true; onChanged() }
+                Chip("Standard", core != "swan" || !swanReady) { core = "rearmed"; Prefs.core = "rearmed"; onChanged() }
+                if (swanReady) Chip("Sharper", core == "swan") { core = "swan"; Prefs.core = "swan"; onChanged() }
+            }
+        }
+
+        if (usingSwan) {
+            Tile("3D resolution", "${swanScale}× the PS1's resolution" + if (inGame) " (applies on restart)" else "") {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(2, 3, 4, 5).forEach { n ->
+                        Chip("$n×", swanScale == n) { swanScale = n; Prefs.swanScale = n; onChanged() }
+                    }
+                }
+            }
+            Tile("Fix wobbly 3D", "Steadies polygons and stops textures warping") {
+                Toggle(pgxp, "Fix wobbly 3D") { pgxp = it; Prefs.pgxp = it; onChanged() }
+            }
+        } else {
+            Tile("3D resolution", if (hd) "HD: twice the PS1's resolution" else "Original PS1 resolution") {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("1×", !hd) { hd = false; Prefs.hdResolution = false; onChanged() }
+                    Chip("2× HD", hd) { hd = true; Prefs.hdResolution = true; onChanged() }
+                }
             }
         }
 

@@ -39,11 +39,20 @@ jobs:
           git clone https://github.com/Swordfish90/LibretroDroid.git external/LibretroDroid
           git -C external/LibretroDroid checkout $LIBRETRODROID_COMMIT
           git -C external/LibretroDroid submodule update --init --recursive
+          echo "== Adding live memory access to LibretroDroid"
+          python3 tools/patch_libretrodroid.py
           echo "== Fetching PCSX ReARMed core"
           mkdir -p app/src/main/jniLibs/arm64-v8a
           curl -fL -o core.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/pcsx_rearmed_libretro_android.so.zip
           unzip -o core.zip
           mv pcsx_rearmed_libretro_android.so app/src/main/jniLibs/arm64-v8a/libpcsx_rearmed.so
+          echo "== Fetching SwanStation core (sharper emulator, optional)"
+          if curl -fL -o swan.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/swanstation_libretro_android.so.zip; then
+            unzip -o swan.zip
+            mv swanstation_libretro_android.so app/src/main/jniLibs/arm64-v8a/libswanstation.so
+          else
+            echo "SwanStation core not available; building without it"
+          fi
           ls -la app/src/main/jniLibs/arm64-v8a
           echo "== Gradle build"
           gradle :app:assembleRelease --stacktrace

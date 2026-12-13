@@ -70,6 +70,11 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
     private var errorText by mutableStateOf<String?>(null)
     private var slotsVersion by mutableIntStateOf(0)
     private var discs by mutableIntStateOf(1)
+    private var backupText by mutableStateOf<String?>(null)
+    private var undoAvailable by mutableStateOf(false)
+    private val undoStack = ArrayDeque<ByteArray>()
+    private var lastBackupAt = 0L
+    private var coreName = "rearmed"
     private var currentDisc by mutableIntStateOf(0)
 
     private var created = false
@@ -100,8 +105,9 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
             InitialState(autosave.readBytes(), Prefs.slotDisc(game, Store.SLOT_AUTO))
         } else null
 
+        coreName = Store.activeCore(this)
         val config = SessionConfig(
-            coreFilePath = File(applicationInfo.nativeLibraryDir, "libpcsx_rearmed.so").absolutePath,
+            coreFilePath = Store.coreLibrary(this).absolutePath,
             game = SessionConfig.GameSource.Path(launch.absolutePath),
             systemDirectory = Store.systemDir(this).absolutePath,
             savesDirectory = Store.savesDir(this).absolutePath,
@@ -280,7 +286,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
     override fun settingsChanged() {
         session.shader = shaderFor(Prefs.filter)
         if (fastForward) session.frameSpeed = Prefs.ffSpeed
-        lifecycleScope.launch {
+        if (coreName == "rearmed") lifecycleScope.launch {
             runCatching {
                 session.updateVariables(
                     Variable("pcsx_rearmed_neon_enhancement_enable", if (Prefs.hdResolution) "enabled" else "disabled")
@@ -381,6 +387,40 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
         Prefs.setCustomCheats(game, Prefs.customCheats(game).filterNot { it.id == cheat.id })
     }
 
+    // ---- Editor ----------------------------------------------------------
+
+    override val mem: Mem = object : Mem {
+        override suspend fun read(addr: Int, len: Int): ByteArray = session.readMemory(addr and 0x1FFFFF, len)
+        override suspend fun write(addr: Int, data: ByteArray): Boolean = session.writeMemory(addr and 0x1FFFFF, data)
+    }
+
+    override val lastBackupText: String? get() = backupText
+    override val canUndo: Boolean get() = undoAvailable
+
+    override suspend fun backupBeforeEdit() {
+        val now = SystemClock.elapsedRealtime()
+        if (undoStack.isNotEmpty() && now - lastBackupAt < 15_000) return
+        val state = runCatching { session.serializeState() }.getOrNull() ?: return
+        undoStack.addLast(state)
+        while (undoStack.size > 5) undoStack.removeFirst()
+        lastBackupAt = now
+        backupText = java.text.SimpleDateFormat("HH:mm", java.util.Locale.UK).format(java.util.Date())
+        undoAvailable = true
+    }
+
+    override fun undoEdit() {
+        val state = undoStack.removeLastOrNull() ?: return
+        lifecycleScope.launch {
+            val ok = runCatching { session.unserializeState(state) }.getOrDefault(false)
+            undoAvailable = undoStack.isNotEmpty()
+            lastBackupAt = 0L
+            if (undoStack.isEmpty()) backupText = null
+            showToast(if (ok) "Edit undone" else "Couldn't undo")
+        }
+    }
+
+    override fun toast(text: String) = showToast(text)
+
     // ---- Input -----------------------------------------------------------
 
     private val heldKeys = mutableSetOf<Int>()
@@ -453,7 +493,28 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
         return disp.refreshRate
     }
 
-    private fun coreVariables(): Array<Variable> = arrayOf(
+    private fun coreVariables(): Array<Variable> = if (coreName == "swan") swanVariables() else rearmedVariables()
+
+    private fun swanVariables(): Array<Variable> {
+        val pgxp = if (Prefs.pgxp) "true" else "false"
+        return arrayOf(
+            Variable("swanstation_GPU_Renderer", "OpenGL"),
+            Variable("swanstation_GPU_ResolutionScale", Prefs.swanScale.toString()),
+            Variable("swanstation_GPU_TrueColor", "true"),
+            Variable("swanstation_GPU_PGXPEnable", pgxp),
+            Variable("swanstation_GPU_PGXPCulling", pgxp),
+            Variable("swanstation_GPU_PGXPTextureCorrection", pgxp),
+            Variable("swanstation_GPU_WidescreenHack", "false"),
+            Variable("swanstation_Display_AspectRatio", "4:3"),
+            Variable("swanstation_BIOS_PathNTSCU", "scph5501.bin"),
+            Variable("swanstation_BIOS_PathPAL", "scph5502.bin"),
+            Variable("swanstation_BIOS_PathNTSCJ", "scph5500.bin"),
+            Variable("swanstation_BIOS_PatchFastBoot", "true"),
+            Variable("swanstation_MemoryCards_Card1Type", "Libretro"),
+        )
+    }
+
+    private fun rearmedVariables(): Array<Variable> = arrayOf(
         Variable("pcsx_rearmed_neon_enhancement_enable", if (Prefs.hdResolution) "enabled" else "disabled"),
         Variable("pcsx_rearmed_neon_enhancement_no_main", "disabled"),
         Variable("pcsx_rearmed_bios", "auto"),

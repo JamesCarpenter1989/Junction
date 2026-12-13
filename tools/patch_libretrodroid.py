@@ -1,0 +1,100 @@
+"""
+Adds live PS1 RAM read/write to LibretroDroid so Junction's Editor can change
+names, levels, items and so on while a game runs. Run from the repo root after
+cloning LibretroDroid into external/LibretroDroid.
+"""
+import sys
+from pathlib import Path
+
+root = Path("external/LibretroDroid/libretrodroid/src/main")
+
+
+def patch(path: Path, anchor: str, insert: str, after: bool = True) -> None:
+    text = path.read_text()
+    if insert.strip() in text:
+        return
+    if anchor not in text:
+        sys.exit(f"patch_libretrodroid: anchor not found in {path}: {anchor!r}")
+    text = text.replace(anchor, anchor + insert if after else insert + anchor, 1)
+    path.write_text(text)
+
+
+# C++ class declaration
+patch(root / "cpp/libretrodroid.h",
+      "    bool unserializeSRAM(int8_t *data, size_t size);\n",
+      "    std::vector<int8_t> readMemory(size_t offset, size_t length);\n"
+      "    bool writeMemory(size_t offset, int8_t *data, size_t length);\n")
+
+# C++ implementation
+patch(root / "cpp/libretrodroid.cpp",
+      "void LibretroDroid::onSurfaceChanged(",
+      """std::vector<int8_t> LibretroDroid::readMemory(size_t offset, size_t length) {
+    size_t size = core->retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+    auto* source = static_cast<int8_t*>(core->retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    if (source == nullptr || offset >= size) return {};
+    if (offset + length > size) length = size - offset;
+    return {source + offset, source + offset + length};
+}
+
+bool LibretroDroid::writeMemory(size_t offset, int8_t *data, size_t length) {
+    size_t size = core->retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+    auto* target = static_cast<int8_t*>(core->retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
+    if (target == nullptr || offset + length > size) return false;
+    memcpy(target + offset, data, length);
+    return true;
+}
+
+""", after=False)
+
+# JNI bridge
+patch(root / "cpp/libretrodroidjni.cpp",
+      "JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_reset(",
+      """JNIEXPORT jbyteArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_readMemory(
+    JNIEnv* env,
+    jclass obj,
+    jint offset,
+    jint length
+) {
+    auto data = LibretroDroid::getInstance().readMemory((size_t) offset, (size_t) length);
+    auto size = static_cast<jsize>(data.size());
+    jbyteArray result = env->NewByteArray(size);
+    env->SetByteArrayRegion(result, 0, size, data.data());
+    return result;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_writeMemory(
+    JNIEnv* env,
+    jclass obj,
+    jint offset,
+    jbyteArray bytes
+) {
+    jboolean isCopy = JNI_FALSE;
+    jbyte* data = env->GetByteArrayElements(bytes, &isCopy);
+    jsize size = env->GetArrayLength(bytes);
+    bool ok = LibretroDroid::getInstance().writeMemory((size_t) offset, data, (size_t) size);
+    env->ReleaseByteArrayElements(bytes, data, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+""", after=False)
+
+# Java natives
+patch(root / "java/com/swordfish/libretrodroid/LibretroDroid.java",
+      "    public static native boolean unserializeSRAM(byte[] sram);\n",
+      "    public static native byte[] readMemory(int offset, int length);\n"
+      "    public static native boolean writeMemory(int offset, byte[] data);\n")
+
+# Kotlin session API (runs on the emulator thread, safe while paused)
+patch(root / "java/com/swordfish/libretrodroid/session/LibretroDroidSession.kt",
+      "    suspend fun setCheat(index: Int, enabled: Boolean, code: String) {\n",
+      """    suspend fun readMemory(offset: Int, length: Int): ByteArray {
+        return execute { LibretroDroid.readMemory(offset, length) }
+    }
+
+    suspend fun writeMemory(offset: Int, data: ByteArray): Boolean {
+        return execute { LibretroDroid.writeMemory(offset, data) }
+    }
+
+""", after=False)
+
+print("patch_libretrodroid: done")
