@@ -1,0 +1,7 @@
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+rootProject.name = "Junction"
+include ':app'
+include ':libretrodroid'
+project(':libretrodroid').projectDir = new File(rootDir, 'external/LibretroDroid/libretrodroid')

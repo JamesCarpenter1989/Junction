@@ -1,0 +1,340 @@
+package com.james.junction
+
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Bundle
+import android.text.format.DateUtils
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private var refresh by mutableIntStateOf(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Prefs.init(this)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        setContent { LibraryScreen(refresh) { refresh++ } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh++
+    }
+}
+
+private data class ImportJob(val game: Game, val progress: Float, val file: String)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LibraryScreen(refresh: Int, bump: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pickingFor by remember { mutableStateOf<Game?>(null) }
+    var optionsFor by remember { mutableStateOf<Game?>(null) }
+    var importJob by remember { mutableStateOf<ImportJob?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
+
+    val discPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val g = pickingFor ?: return@rememberLauncherForActivityResult
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            importJob = ImportJob(g, 0f, "")
+            try {
+                Store.importDiscs(context, g, uris) { p, name -> importJob = ImportJob(g, p, name) }
+                Toast.makeText(context, "${g.title} is ready", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Couldn't copy the files: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+            importJob = null
+            bump()
+        }
+    }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        val g = pickingFor ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch { Store.importCover(context, g, uri); bump() }
+    }
+
+    fun play(g: Game, resume: Boolean) {
+        context.startActivity(
+            Intent(context, PlayerActivity::class.java)
+                .putExtra(PlayerActivity.EXTRA_GAME, g.id)
+                .putExtra(PlayerActivity.EXTRA_RESUME, resume)
+        )
+    }
+
+    val mostRecent = Game.entries.filter { Store.isInstalled(context, it) }.maxByOrNull { Prefs.lastPlayed(it) }
+
+    Box(Modifier.fillMaxSize().background(J.bg).padding(horizontal = 24.dp, vertical = 14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                JunctionLogo()
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).border(1.dp, J.line, CircleShape)
+                        .combinedClickable(role = Role.Button, onClick = { showSettings = true }),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = J.text) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Game.entries.forEach { g ->
+                    // refresh is read so cards update after imports and play sessions
+                    val installed = remember(refresh) { Store.isInstalled(context, g) }
+                    GameCard(
+                        game = g,
+                        refresh = refresh,
+                        installed = installed,
+                        highlight = g == mostRecent,
+                        modifier = Modifier.weight(1f),
+                        onPlay = {
+                            if (installed) {
+                                play(g, Store.stateFile(context, g, Store.SLOT_AUTO).exists())
+                            } else {
+                                pickingFor = g
+                                discPicker.launch(arrayOf("*/*"))
+                            }
+                        },
+                        onLongPress = { optionsFor = g }
+                    )
+                }
+            }
+        }
+    }
+
+    optionsFor?.let { g ->
+        OptionsDialog(
+            game = g,
+            installed = Store.isInstalled(context, g),
+            onDismiss = { optionsFor = null },
+            onCover = { optionsFor = null; pickingFor = g; coverPicker.launch("image/*") },
+            onAddDiscs = { optionsFor = null; pickingFor = g; discPicker.launch(arrayOf("*/*")) },
+            onFresh = { optionsFor = null; play(g, false) },
+            onRemove = { optionsFor = null; Store.removeGame(context, g); bump() },
+        )
+    }
+
+    importJob?.let { job ->
+        Dialog(onDismissRequest = {}) {
+            Column(
+                Modifier.clip(RoundedCornerShape(18.dp)).background(J.card).padding(20.dp).width(360.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Copying ${job.game.title}", style = Type.heading)
+                Text(job.file.ifEmpty { "Starting…" }, style = Type.small)
+                LinearProgressIndicator(
+                    progress = { job.progress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = currentAccent.color,
+                    trackColor = J.line
+                )
+                Text("${(job.progress * 100).toInt()}% · keep Junction open until this finishes", style = Type.small)
+            }
+        }
+    }
+
+    if (showSettings) SettingsScreen(onClose = { showSettings = false })
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GameCard(
+    game: Game,
+    refresh: Int,
+    installed: Boolean,
+    highlight: Boolean,
+    modifier: Modifier,
+    onPlay: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val context = LocalContext.current
+    val accent = currentAccent
+    val cover = remember(refresh) {
+        Store.coverFile(context, game).takeIf { it.exists() }?.let { f ->
+            runCatching { BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    val hasAutosave = remember(refresh) { Store.stateFile(context, game, Store.SLOT_AUTO).exists() }
+    val subtitle = remember(refresh) {
+        if (!installed) "Tap below to add your disc files"
+        else {
+            val parts = mutableListOf<String>()
+            val discs = Store.discCount(context, game)
+            parts += if (discs > 1) "Disc ${Prefs.lastDisc(game) + 1} of $discs" else "Ready"
+            val play = Prefs.playMs(game)
+            if (play > 60_000) parts += Store.formatPlay(play)
+            val last = Prefs.lastPlayed(game)
+            if (last > 0) parts += DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString().lowercase()
+            parts.joinToString(" · ")
+        }
+    }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(172.dp)
+                .then(if (highlight) Modifier.border(2.dp, accent.color, RoundedCornerShape(20.dp)).padding(4.dp) else Modifier)
+                .clip(RoundedCornerShape(18.dp))
+                .background(J.card)
+                .combinedClickable(onClick = onPlay, onLongClick = onLongPress),
+            contentAlignment = Alignment.Center
+        ) {
+            if (cover != null) {
+                Image(cover, contentDescription = "${game.title} cover", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(game.numeral, style = Type.heading.copy(fontSize = 44.sp, color = J.muted))
+                    Text("Hold to set cover art", style = Type.small, textAlign = TextAlign.Center)
+                }
+            }
+        }
+        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(game.title, style = Type.title, maxLines = 1)
+            Text(subtitle, style = Type.small, maxLines = 1)
+        }
+        Pill(
+            text = when {
+                !installed -> "Add disc files"
+                hasAutosave -> "Continue"
+                else -> "Start"
+            },
+            onClick = onPlay,
+            filled = highlight || !installed && Game.entries.none { Store.isInstalled(context, it) } && game == Game.FF7,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun OptionsDialog(
+    game: Game,
+    installed: Boolean,
+    onDismiss: () -> Unit,
+    onCover: () -> Unit,
+    onAddDiscs: () -> Unit,
+    onFresh: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    var confirmRemove by remember { mutableStateOf(false) }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.clip(RoundedCornerShape(18.dp)).background(J.card).padding(20.dp).width(380.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(game.title, style = Type.heading)
+            Pill("Set cover art from a photo", onCover, Modifier.fillMaxWidth())
+            Pill(if (installed) "Add or replace disc files" else "Add disc files", onAddDiscs, Modifier.fillMaxWidth())
+            if (installed) {
+                Pill("Start from title screen (skip autosave)", onFresh, Modifier.fillMaxWidth())
+                if (!confirmRemove) {
+                    Pill("Remove disc files", { confirmRemove = true }, Modifier.fillMaxWidth())
+                } else {
+                    Text("This deletes the copied disc files from Junction. Your saves and save states are kept.", style = Type.small)
+                    Pill("Yes, remove disc files", onRemove, Modifier.fillMaxWidth(), filled = true)
+                }
+            }
+            Pill("Close", onDismiss, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var hasBios by remember { mutableStateOf(Store.hasBios(context)) }
+    val biosPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            Store.importBios(context, uri)
+            hasBios = Store.hasBios(context)
+            Toast.makeText(context, if (hasBios) "BIOS added" else "That file doesn't look like a PS1 BIOS", Toast.LENGTH_LONG).show()
+        }
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(J.bg).padding(horizontal = 24.dp, vertical = 14.dp)) {
+            Column {
+                Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Settings", style = Type.heading.copy(fontSize = 22.sp))
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).border(1.dp, J.line, CircleShape)
+                            .combinedClickableCompat(onClose),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Filled.Close, contentDescription = "Close settings", tint = J.text) }
+                }
+                Gap(12.dp)
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingsPanel()
+                    Tile(
+                        "PS1 BIOS (optional)",
+                        if (hasBios) "BIOS added: best compatibility" else "Not needed. Games run without one, but a BIOS copied from your own console improves compatibility"
+                    ) { Pill(if (hasBios) "Replace" else "Add BIOS file", { biosPicker.launch(arrayOf("*/*")) }) }
+                    Tile("About", "Junction ${context.packageManager.getPackageInfo(context.packageName, 0).versionName} · PS1 emulation by PCSX ReARMed · Cheat codes are for US (NTSC-U) discs") {}
+                    Gap(20.dp)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier =
+    this.combinedClickable(role = Role.Button, onClick = onClick)

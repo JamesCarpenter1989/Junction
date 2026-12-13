@@ -1,0 +1,68 @@
+package com.james.junction
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/**
+ * Display and control settings. Used in the library's Settings screen and the in-game
+ * Graphics tab. [onChanged] lets a running game apply changes straight away.
+ */
+@Composable
+fun SettingsPanel(onChanged: () -> Unit = {}) {
+    var hd by remember { mutableStateOf(Prefs.hdResolution) }
+    var filter by remember { mutableStateOf(Prefs.filter) }
+    var ff by remember { mutableIntStateOf(Prefs.ffSpeed) }
+    var haptics by remember { mutableStateOf(Prefs.haptics) }
+    var opacity by remember { mutableFloatStateOf(Prefs.controlOpacity) }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Tile("Accent colour", "Changes the whole app") { AccentPicker() }
+
+        Tile("3D resolution", if (hd) "HD: twice the PS1's resolution" else "Original PS1 resolution") {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip("1×", !hd) { hd = false; Prefs.hdResolution = false; onChanged() }
+                Chip("2× HD", hd) { hd = true; Prefs.hdResolution = true; onChanged() }
+            }
+        }
+
+        Tile("Screen filter", when (filter) {
+            "Sharp" -> "Crisp pixels"
+            "CRT" -> "Old TV scanlines"
+            "LCD" -> "Handheld screen grid"
+            else -> "Smoothed edges, best with HD"
+        }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Smooth", "Sharp", "CRT", "LCD").forEach { f ->
+                    Chip(f, filter == f) { filter = f; Prefs.filter = f; onChanged() }
+                }
+            }
+        }
+
+        Tile("Fast-forward speed", "Tap the fast-forward button in game") {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(2, 3, 4).forEach { s ->
+                    Chip("$s×", ff == s) { ff = s; Prefs.ffSpeed = s; onChanged() }
+                }
+            }
+        }
+
+        Tile("Touch controls visibility", "${(opacity * 100).toInt()}%") {
+            OpacitySlider(opacity) { opacity = it; Prefs.controlOpacity = it; onChanged() }
+        }
+
+        Tile("Vibrate on button press", null) {
+            Toggle(haptics, "Vibrate on button press") { haptics = it; Prefs.haptics = it; onChanged() }
+        }
+    }
+}
