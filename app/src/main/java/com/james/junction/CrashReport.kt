@@ -36,7 +36,7 @@ object CrashReport {
         if (!live) runCatching { exitInfo(c, sb) }.onFailure { sb.appendLine("Exit info unavailable: ${it.message}") }
         sb.appendLine()
         sb.appendLine("--- log ---")
-        runCatching { logcat(sb) }.onFailure { sb.appendLine("Log unavailable: ${it.message}") }
+        runCatching { if (live) liveLog(sb) else logcat(sb) }.onFailure { sb.appendLine("Log unavailable: ${it.message}") }
         val text = sb.toString().take(60000)
         runCatching { file(c).writeText(text) }
         return text
@@ -65,6 +65,20 @@ object CrashReport {
             .distinct().take(80).toList()
         sb.appendLine("--- trace ---")
         strings.forEach { sb.appendLine(it) }
+    }
+
+    /** This session only, emulator lines and errors, kept short so it pastes whole. */
+    private fun liveLog(sb: StringBuilder) {
+        val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "--pid=${android.os.Process.myPid()}", "-t", "3000"))
+        val lines = p.inputStream.bufferedReader().readLines()
+        p.destroy()
+        val keep = lines.filter { l ->
+            (l.contains("Libretro Core") || l.contains("libretrodroid") || l.contains(" E/") || l.contains(" W/Libretro")) &&
+                !l.contains("GL Extensions") && !l.contains("ImeTracker")
+        }
+        val first = keep.take(40)
+        val last = keep.drop(40).takeLast(60)
+        (first + (if (keep.size > 100) listOf("…") else emptyList()) + last).forEach { sb.appendLine(it.take(220)) }
     }
 
     private fun logcat(sb: StringBuilder) {

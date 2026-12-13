@@ -119,4 +119,49 @@ text = (root / "cpp/environment.cpp").read_text()
 text = text.replace("            retro_disk_control_callback = static_cast<struct retro_disk_control_callback*>(data);\n", "", 1)
 (root / "cpp/environment.cpp").write_text(text)
 
+# Hardware cores (SwanStation) leave their GL state bound when they hand over a frame. LibretroDroid
+# draws with client-side vertex arrays, which silently draw nothing while a core's VAO is bound,
+# so the screen stays black. Reset the state for our draw and restore the core's afterwards.
+patch(root / "cpp/libretrodroid.cpp",
+      "#include <jni.h>\n",
+      "#include <GLES3/gl3.h>\n")
+patch(root / "cpp/libretrodroid.cpp",
+      "        video->onNewFrame(data, width, height, pitch);\n        video->renderFrame();\n",
+      """        GLint jdVao = 0, jdArray = 0, jdElement = 0, jdUnpack = 0, jdSampler0 = 0, jdSampler1 = 0, jdActive = 0;
+        GLboolean jdScissor = glIsEnabled(GL_SCISSOR_TEST), jdBlend = glIsEnabled(GL_BLEND),
+                  jdCull = glIsEnabled(GL_CULL_FACE), jdStencil = glIsEnabled(GL_STENCIL_TEST),
+                  jdDepth = glIsEnabled(GL_DEPTH_TEST);
+        GLboolean jdMask[4];
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &jdVao);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &jdArray);
+        glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &jdElement);
+        glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &jdUnpack);
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &jdActive);
+        glActiveTexture(GL_TEXTURE0); glGetIntegerv(GL_SAMPLER_BINDING, &jdSampler0);
+        glActiveTexture(GL_TEXTURE1); glGetIntegerv(GL_SAMPLER_BINDING, &jdSampler1);
+        glGetBooleanv(GL_COLOR_WRITEMASK, jdMask);
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+        glBindSampler(0, 0); glBindSampler(1, 0);
+        glDisable(GL_SCISSOR_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+""", after=False)
+patch(root / "cpp/libretrodroid.cpp",
+      "        video->onNewFrame(data, width, height, pitch);\n        video->renderFrame();\n",
+      """        glBindVertexArray(jdVao);
+        glBindBuffer(GL_ARRAY_BUFFER, jdArray);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, jdElement);
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, jdUnpack);
+        glActiveTexture(GL_TEXTURE0); glBindSampler(0, jdSampler0);
+        glActiveTexture(GL_TEXTURE1); glBindSampler(1, jdSampler1);
+        glActiveTexture(jdActive);
+        if (jdScissor) glEnable(GL_SCISSOR_TEST);
+        if (jdBlend) glEnable(GL_BLEND);
+        if (jdCull) glEnable(GL_CULL_FACE);
+        if (jdStencil) glEnable(GL_STENCIL_TEST);
+        if (jdDepth) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+        glColorMask(jdMask[0], jdMask[1], jdMask[2], jdMask[3]);
+""", after=True)
+
 print("patch_libretrodroid: done")
