@@ -24,6 +24,7 @@ fun SettingsPanel(inGame: Boolean = false, onChanged: () -> Unit = {}) {
     val context = LocalContext.current
     var core by remember { mutableStateOf(Prefs.core) }
     var swanScale by remember { mutableIntStateOf(Prefs.swanScale) }
+    var swSoft by remember { mutableStateOf(Prefs.swanSoftware) }
     var pgxp by remember { mutableStateOf(Prefs.pgxp) }
     val swanReady = Store.swanInstalled(context) && Store.hasBios(context)
     val usingSwan = core == "swan" && swanReady
@@ -61,6 +62,12 @@ fun SettingsPanel(inGame: Boolean = false, onChanged: () -> Unit = {}) {
             }
             Tile("Fix wobbly 3D", "Steadies polygons and stops textures warping") {
                 Toggle(pgxp, "Fix wobbly 3D") { pgxp = it; Prefs.pgxp = it; onChanged() }
+            }
+            Tile("Renderer", if (swSoft) "Software: original look, try this if Sharper won't start" else "Hardware: uses the phone's graphics chip for HD and the wobble fix") {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("Hardware", !swSoft) { swSoft = false; Prefs.swanSoftware = false; onChanged() }
+                    Chip("Software", swSoft) { swSoft = true; Prefs.swanSoftware = true; onChanged() }
+                }
             }
         } else {
             Tile("3D resolution", if (hd) "2×: sharper 3D models, but can look patchy over pre-rendered backgrounds" else "Original: best match for these games' pre-rendered backgrounds") {

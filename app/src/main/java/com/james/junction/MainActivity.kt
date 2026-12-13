@@ -61,12 +61,23 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.launch
 
+private data class CrashNotice(val switchedBack: Boolean, val report: String)
+
+private var crashNotice by mutableStateOf<CrashNotice?>(null)
+
 class MainActivity : ComponentActivity() {
     private var refresh by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
+        val stopped = Prefs.running
+        if (stopped.isNotEmpty()) {
+            Prefs.running = ""
+            val switched = stopped == "swan"
+            if (switched) Prefs.core = "rearmed"
+            crashNotice = CrashNotice(switched, CrashReport.collect(this, stopped))
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -192,6 +203,28 @@ private fun LibraryScreen(refresh: Int, bump: () -> Unit) {
     }
 
     if (showSettings) SettingsScreen(onClose = { showSettings = false })
+
+    crashNotice?.let { n ->
+        Dialog(onDismissRequest = { crashNotice = null }) {
+            Column(
+                Modifier.clip(RoundedCornerShape(18.dp)).background(J.card).padding(20.dp).width(400.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("The emulator stopped", style = Type.heading)
+                Text(
+                    if (n.switchedBack) "The Sharper emulator closed unexpectedly, so Junction has switched back to Standard. Your saves are safe. Copy the report and send it to Claude to get it fixed."
+                    else "The game closed unexpectedly. Your saves are safe. Copy the report and send it to Claude if it keeps happening.",
+                    style = Type.small
+                )
+                Pill("Copy crash report", {
+                    val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Junction crash report", n.report))
+                    Toast.makeText(context, "Report copied", Toast.LENGTH_SHORT).show()
+                }, Modifier.fillMaxWidth(), filled = true)
+                Pill("Close", { crashNotice = null }, Modifier.fillMaxWidth())
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

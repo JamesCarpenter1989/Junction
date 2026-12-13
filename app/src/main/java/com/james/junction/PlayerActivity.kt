@@ -89,6 +89,9 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
+        // Never rebuild the player after Android restarted the app (for example after a crash):
+        // go back to the library instead, so a bad emulator setting can't trap the app.
+        if (savedInstanceState != null) { finish(); return }
         game = Game.fromId(intent.getStringExtra(EXTRA_GAME)) ?: run { finish(); return }
         val launch = Store.launchFile(this, game) ?: run {
             Toast.makeText(this, "Add the disc files for ${game.title} first", Toast.LENGTH_LONG).show()
@@ -116,6 +119,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
             glesVersion = SessionConfig.GlesVersion.GLES_3,
             refreshRate = refreshRate,
         )
+        Prefs.running = coreName
         session.create(config, sram, initial)
         created = true
         Prefs.setLastPlayed(game)
@@ -203,6 +207,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
 
     override fun onStart() {
         super.onStart()
+        if (created) Prefs.running = coreName
         if (created && !menuOpen) startRunning()
     }
 
@@ -211,6 +216,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
             persistNow()
             stopRunning()
         }
+        Prefs.running = ""
         super.onStop()
     }
 
@@ -498,7 +504,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
     private fun swanVariables(): Array<Variable> {
         val pgxp = if (Prefs.pgxp) "true" else "false"
         return arrayOf(
-            Variable("swanstation_GPU_Renderer", "OpenGL"),
+            Variable("swanstation_GPU_Renderer", if (Prefs.swanSoftware) "Software" else "OpenGL"),
             Variable("swanstation_GPU_ResolutionScale", Prefs.swanScale.toString()),
             Variable("swanstation_GPU_TrueColor", "true"),
             Variable("swanstation_GPU_PGXPEnable", pgxp),

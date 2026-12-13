@@ -42,8 +42,18 @@ object Prefs {
 
     /** SwanStation internal resolution multiplier. */
     var swanScale: Int
-        get() = sp.getInt("swan_scale", 4)
+        get() = sp.getInt("swan_scale", 3)
         set(v) = sp.edit().putInt("swan_scale", v).apply()
+
+    /** SwanStation software renderer: no HD or wobble fix, but works when the hardware renderer won't. */
+    var swanSoftware: Boolean
+        get() = sp.getBoolean("swan_sw", false)
+        set(v) = sp.edit().putBoolean("swan_sw", v).apply()
+
+    /** Core that is running right now; still set on next launch means the emulator stopped unexpectedly. */
+    var running: String
+        get() = sp.getString("running", "") ?: ""
+        set(v) { sp.edit().putString("running", v).commit() }
 
     /** SwanStation PGXP: fixes wobbly polygons and warping textures. */
     var pgxp: Boolean
