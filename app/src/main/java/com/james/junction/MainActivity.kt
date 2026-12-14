@@ -121,6 +121,8 @@ private data class ImportJob(val game: Game, val progress: Float, val file: Stri
 private fun LibraryScreen(refresh: Int, bump: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var pickingFor by remember { mutableStateOf<Game?>(null) }
+    var optionsFor by remember { mutableStateOf<Game?>(null) }
     var saveImport by remember { mutableStateOf<SaveImportState?>(null) }
     val importScope = rememberCoroutineScope()
     val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -135,8 +137,6 @@ private fun LibraryScreen(refresh: Int, bump: () -> Unit) {
             else saveImport = SaveImportState(g, name, found)
         }
     }
-    var pickingFor by remember { mutableStateOf<Game?>(null) }
-    var optionsFor by remember { mutableStateOf<Game?>(null) }
     var importJob by remember { mutableStateOf<ImportJob?>(null) }
     var showSettings by remember { mutableStateOf(false) }
 
@@ -434,6 +434,7 @@ private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier =
 
 data class SaveImportState(val game: Game, val fileName: String, val found: List<SaveImport.Found>)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SaveImportDialog(st: SaveImportState, onClose: () -> Unit, onDone: (Int) -> Unit) {
     val context = LocalContext.current
