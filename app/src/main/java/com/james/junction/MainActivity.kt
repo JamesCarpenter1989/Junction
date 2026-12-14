@@ -1,5 +1,21 @@
 package com.james.junction
 
+import kotlinx.coroutines.withContext
+
+import kotlinx.coroutines.Dispatchers
+
+import androidx.compose.ui.graphics.Color
+
+import androidx.compose.ui.text.style.TextOverflow
+
+import androidx.compose.runtime.mutableStateListOf
+
+import androidx.compose.foundation.layout.heightIn
+
+import androidx.compose.foundation.lazy.grid.GridCells
+
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -105,6 +121,20 @@ private data class ImportJob(val game: Game, val progress: Float, val file: Stri
 private fun LibraryScreen(refresh: Int, bump: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var saveImport by remember { mutableStateOf<SaveImportState?>(null) }
+    val importScope = rememberCoroutineScope()
+    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val g = pickingFor
+        if (uri != null && g != null) importScope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { SaveImport.read(context, uri, g) }.getOrDefault(emptyList()) }
+            val name = runCatching {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.getOrNull() ?: "Save file"
+            if (found.isEmpty()) Toast.makeText(context, "No PS1 saves found in $name", Toast.LENGTH_LONG).show()
+            else saveImport = SaveImportState(g, name, found)
+        }
+    }
     var pickingFor by remember { mutableStateOf<Game?>(null) }
     var optionsFor by remember { mutableStateOf<Game?>(null) }
     var importJob by remember { mutableStateOf<ImportJob?>(null) }
@@ -196,8 +226,16 @@ private fun LibraryScreen(refresh: Int, bump: () -> Unit) {
             onCover = { optionsFor = null; pickingFor = g; coverPicker.launch("image/*") },
             onAddDiscs = { optionsFor = null; pickingFor = g; discPicker.launch(arrayOf("*/*")) },
             onFresh = { optionsFor = null; play(g, false) },
+            onImportSaves = { optionsFor = null; pickingFor = g; savePicker.launch(arrayOf("*/*")) },
             onRemove = { optionsFor = null; Store.removeGame(context, g); bump() },
         )
+    }
+
+    saveImport?.let { st ->
+        SaveImportDialog(st, onClose = { saveImport = null }, onDone = { n ->
+            saveImport = null
+            Toast.makeText(context, if (n == 0) "No saves added: the memory card is full" else "Added $n save" + (if (n == 1) "" else "s") + ". Load from the game's Continue screen", Toast.LENGTH_LONG).show()
+        })
     }
 
     importJob?.let { job ->
@@ -323,6 +361,7 @@ private fun OptionsDialog(
     onCover: () -> Unit,
     onAddDiscs: () -> Unit,
     onFresh: () -> Unit,
+    onImportSaves: () -> Unit,
     onRemove: () -> Unit,
 ) {
     var confirmRemove by remember { mutableStateOf(false) }
@@ -334,6 +373,7 @@ private fun OptionsDialog(
             Text(game.title, style = Type.heading)
             Pill("Set cover art from a photo", onCover, Modifier.fillMaxWidth())
             Pill(if (installed) "Add or replace disc files" else "Add disc files", onAddDiscs, Modifier.fillMaxWidth())
+            Pill("Import saves from a file", onImportSaves, Modifier.fillMaxWidth())
             if (installed) {
                 Pill("Start from title screen (skip autosave)", onFresh, Modifier.fillMaxWidth())
                 if (!confirmRemove) {
@@ -390,3 +430,76 @@ private fun SettingsScreen(onClose: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier =
     this.combinedClickable(role = Role.Button, onClick = onClick)
+
+
+data class SaveImportState(val game: Game, val fileName: String, val found: List<SaveImport.Found>)
+
+@Composable
+private fun SaveImportDialog(st: SaveImportState, onClose: () -> Unit, onDone: (Int) -> Unit) {
+    val context = LocalContext.current
+    val card = remember { SaveImport.loadCard(context, st.game) }
+    val free = remember { SaveImport.freeBlocks(card) }
+    val picked = remember { mutableStateListOf<Int>().apply { st.found.forEachIndexed { i, f -> if (f.usable) add(i) } } }
+    val needed = picked.sumOf { st.found[it].blocks }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.padding(vertical = 12.dp).width(640.dp).clip(RoundedCornerShape(18.dp)).background(J.card).padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Import saves · ${st.game.title}", style = Type.heading)
+            val usable = st.found.count { it.usable }
+            Text("${st.fileName} · ${st.found.size} save" + (if (st.found.size == 1) "" else "s") + " found" +
+                (if (usable < st.found.size) " · ${st.found.size - usable} can't be used (other game or region)" else ""), style = Type.small)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.heightIn(max = 210.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(st.found.size) { i ->
+                    val f = st.found[i]
+                    val on = i in picked
+                    Row(
+                        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp))
+                            .background(if (on) Color(0xFF1E1B18) else Color(0xFF141210))
+                            .then(if (f.usable) Modifier.combinedClickable(role = Role.Checkbox, onClick = { if (on) picked.remove(i) else picked.add(i) }) else Modifier)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                                .background(if (on) currentAccent.color else Color.Transparent)
+                                .border(1.5.dp, if (on) currentAccent.color else J.line, RoundedCornerShape(6.dp)),
+                            contentAlignment = Alignment.Center
+                        ) { if (on) Text("✓", style = Type.small.copy(color = currentAccent.onColor)) }
+                        Column(Modifier.weight(1f)) {
+                            Text(f.title, style = Type.button.copy(fontSize = Type.body.fontSize, color = if (f.usable) J.text else J.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (!f.forThisGame) "Not a ${st.game.title} save"
+                                else if (f.region != "US") "${f.region} disc save: won't load on US discs"
+                                else f.detail,
+                                style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+            Text("Your memory card has $free of 15 blocks free. These saves need $needed." +
+                (if (needed > free) " Untick some, or delete old saves in the game first." else " Your own saves stay."), style = Type.small)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Cancel", onClose, Modifier.weight(1f))
+                Pill(
+                    if (picked.isEmpty()) "Pick saves to add" else "Add ${picked.size} save" + (if (picked.size == 1) "" else "s") + " to card",
+                    {
+                        if (picked.isNotEmpty() && needed <= free) {
+                            val n = SaveImport.addToCard(context, st.game, picked.sorted().map { st.found[it] })
+                            onDone(n)
+                        }
+                    },
+                    Modifier.weight(1f), filled = true
+                )
+            }
+        }
+    }
+}

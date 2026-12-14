@@ -1,5 +1,9 @@
 package com.james.junction
 
+import androidx.compose.ui.geometry.Size
+
+import androidx.compose.ui.graphics.StrokeCap
+
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
@@ -122,6 +126,86 @@ fun TapButton(text: String, description: String, modifier: Modifier, active: Boo
 }
 
 /** Eight-way D-pad: slide your thumb around it without lifting. */
+/**
+ * A thumb stick that sends the D-pad in eight directions. The knob follows the thumb, a small dead
+ * zone stops drift, and a lit wedge shows the direction held.
+ */
+@Composable
+fun Joystick(size: Dp, send: KeySender) {
+    var held by remember { mutableStateOf(emptySet<Int>()) }
+    var knob by remember { mutableStateOf(Offset.Zero) } // -1..1 from the centre
+    var angle by remember { mutableStateOf<Float?>(null) }
+    val haptic = rememberHaptic()
+    val accent = currentAccent.color
+    Box(
+        Modifier
+            .size(size)
+            .semantics { contentDescription = "Joystick" }
+            .pointerInput(Unit) {
+                fun update(next: Set<Int>) {
+                    val old = held
+                    if (next == old) return
+                    (old - next).forEach { send(it, false) }
+                    (next - old).forEach { send(it, true) }
+                    if (next.isNotEmpty()) haptic()
+                    held = next
+                }
+                fun move(p: Offset) {
+                    val r = this.size.width / 2f
+                    var v = Offset((p.x - r) / r, (p.y - r) / r)
+                    val len = v.getDistance()
+                    if (len > 1f) v /= len
+                    knob = v
+                    if (len < 0.25f) { angle = null; update(emptySet()); return }
+                    val a = Math.toDegrees(atan2(v.y, v.x).toDouble())
+                    // Snap to the nearest of eight directions
+                    val snapped = (Math.round(a / 45.0) * 45.0)
+                    angle = snapped.toFloat()
+                    val out = mutableSetOf<Int>()
+                    if (snapped > -67.5 && snapped < 67.5) out += KeyEvent.KEYCODE_DPAD_RIGHT
+                    if (snapped > 22.5 && snapped < 157.5) out += KeyEvent.KEYCODE_DPAD_DOWN
+                    if (snapped > 112.5 || snapped < -112.5) out += KeyEvent.KEYCODE_DPAD_LEFT
+                    if (snapped > -157.5 && snapped < -22.5) out += KeyEvent.KEYCODE_DPAD_UP
+                    update(out)
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    move(down.position)
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        move(change.position)
+                        change.consume()
+                    }
+                    knob = Offset.Zero; angle = null
+                    update(emptySet())
+                }
+            }
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = this.size.minDimension / 2f
+            val c = center
+            drawCircle(Color(0x59000000), r, c)
+            drawCircle(Color(0x38F5F2EE), r - 1f, c, style = Stroke(1.5f))
+            // eight ticks
+            for (i in 0 until 8) {
+                val a = Math.toRadians(i * 45.0)
+                val dir = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
+                drawLine(Color(0x59F5F2EE), c + dir * (r * 0.80f), c + dir * (r * 0.92f), strokeWidth = 4f, cap = StrokeCap.Round)
+            }
+            angle?.let { a ->
+                drawArc(accent.copy(alpha = 0.3f), a - 22.5f, 45f, useCenter = true, topLeft = Offset(c.x - r, c.y - r), size = Size(r * 2, r * 2))
+            }
+            drawCircle(Color(0x1AF5F2EE), r * 0.4f, c, style = Stroke(1.5f))
+            val k = c + knob * (r * 0.6f)
+            drawCircle(Color(0xFF2A2522), r * 0.38f, k)
+            drawCircle(Color(0x73F5F2EE), r * 0.38f, k, style = Stroke(2f))
+            drawCircle(Color(0x26F5F2EE), r * 0.24f, k, style = Stroke(1.5f))
+        }
+    }
+}
+
 @Composable
 fun DPad(size: Dp, send: KeySender) {
     var held by remember { mutableStateOf(emptySet<Int>()) }
@@ -287,7 +371,7 @@ fun ControlsOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)
             ) {
-                DPad(padSize, send)
+                Joystick(padSize, send)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).then(faint), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SmallHold("L1", KeyEvent.KEYCODE_BUTTON_L1, send, Modifier.weight(1f).then(small))
                     TapButton("MENU", "Open menu", Modifier.weight(1f).then(small), onTap = onMenu)
