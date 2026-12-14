@@ -83,11 +83,11 @@ fun GameMenu(
                     MenuTab.Cheats -> CheatsTab(actions)
                     MenuTab.Editor -> EditorTab(actions)
                     MenuTab.Graphics -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                        SettingsPanel(inGame = true, onChanged = actions::settingsChanged)
+                        SettingsPanel(inGame = true, game = actions.game, onChanged = actions::settingsChanged)
                         Gap(10.dp)
                         val ctx = androidx.compose.ui.platform.LocalContext.current
                         Pill("Copy log for Claude", {
-                            val text = CrashReport.collect(ctx, Store.activeCore(ctx), live = true)
+                            val text = CrashReport.collect(ctx, Store.activeCore(ctx, actions.game), live = true)
                             val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
                             cm.setPrimaryClip(android.content.ClipData.newPlainText("Junction log", text))
                             android.widget.Toast.makeText(ctx, "Log copied", android.widget.Toast.LENGTH_SHORT).show()
@@ -105,6 +105,17 @@ fun GameMenu(
 private fun SavesTab(actions: GameMenuActions, version: Int) {
     val context = LocalContext.current
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val otherCount = remember(version) {
+            val swan = Store.activeCore(context, actions.game) == "swan"
+            val dir = java.io.File(context.filesDir, if (swan) "states/${actions.game.id}" else "states/${actions.game.id}/swan")
+            dir.listFiles { f -> f.name.endsWith(".state") }?.size ?: 0
+        }
+        if (otherCount > 0) Text(
+            "This game also has $otherCount save point" + (if (otherCount == 1) "" else "s") + " made on the " +
+                (if (Store.activeCore(context, actions.game) == "swan") "Standard" else "Sharper") +
+                " emulator. They're kept safe: switch this game's emulator under Graphics to use them. In-game memory card saves work on both.",
+            style = Type.small
+        )
         Store.SLOTS.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { slot ->

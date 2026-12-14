@@ -101,10 +101,11 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
         goFullScreen()
         val refreshRate = preferSixtyHertz()
 
+        runCatching { Store.backupCard(this, game) }
         val sram = Store.sramFile(this, game).takeIf { it.exists() }?.readBytes()
         val resume = intent.getBooleanExtra(EXTRA_RESUME, false)
         val autosave = Store.stateFile(this, game, Store.SLOT_AUTO)
-        coreName = Store.activeCore(this)
+        coreName = Store.activeCore(this, game)
         // SwanStation's hardware renderer isn't ready for a state at start-up, so Sharper loads the
         // autosave a moment after the game is running instead.
         val deferResume = coreName == "swan"
@@ -112,7 +113,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
             InitialState(autosave.readBytes(), Prefs.slotDisc(game, Store.SLOT_AUTO))
         } else null
         val config = SessionConfig(
-            coreFilePath = Store.coreLibrary(this).absolutePath,
+            coreFilePath = Store.coreLibrary(this, game).absolutePath,
             game = SessionConfig.GameSource.Path(launch.absolutePath),
             systemDirectory = Store.systemDir(this).absolutePath,
             savesDirectory = Store.savesDir(this).absolutePath,
@@ -121,7 +122,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
             glesVersion = SessionConfig.GlesVersion.GLES_3,
             refreshRate = refreshRate,
         )
-        Prefs.running = coreName
+        Prefs.running = "$coreName:${game.id}"
         session.create(config, sram, initial)
         created = true
         Prefs.setLastPlayed(game)
@@ -140,7 +141,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
                 runCatching {
                     val disc = Prefs.slotDisc(game, Store.SLOT_AUTO)
                     if (session.getAvailableDisks() > 1 && session.getCurrentDisk() != disc) session.changeDisk(disc)
-                    if (!session.unserializeState(autosave.readBytes())) showToast("Couldn't resume, starting fresh")
+                    if (!loadKeepingCard(autosave.readBytes())) showToast("Couldn't resume, starting fresh")
                 }
                 delay(4000)
                 Prefs.resuming = ""
@@ -225,7 +226,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
 
     override fun onStart() {
         super.onStart()
-        if (created) Prefs.running = coreName
+        if (created) Prefs.running = "$coreName:${game.id}"
         if (created && !menuOpen) startRunning()
     }
 
@@ -335,6 +336,17 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
 
     // ---- Save states -----------------------------------------------------
 
+    /**
+     * Load a save point without touching the memory card. Sharper stores the card inside its save
+     * points, so loading an older one used to wipe in-game saves made since.
+     */
+    private suspend fun loadKeepingCard(state: ByteArray): Boolean {
+        val card = runCatching { session.serializeSRAM() }.getOrNull()
+        val ok = session.unserializeState(state)
+        if (ok && card != null && card.isNotEmpty()) runCatching { session.unserializeSRAM(card) }
+        return ok
+    }
+
     override fun saveSlot(slot: Int) {
         lifecycleScope.launch { saveSlotInternal(slot, quiet = false) }
     }
@@ -347,7 +359,7 @@ class PlayerActivity : ComponentActivity(), GameMenuActions {
                 val bytes = withContext(Dispatchers.IO) { file.readBytes() }
                 val wantedDisc = Prefs.slotDisc(game, slot)
                 if (discs > 1 && session.getCurrentDisk() != wantedDisc) session.changeDisk(wantedDisc)
-                session.unserializeState(bytes)
+                loadKeepingCard(bytes)
             }.getOrDefault(false)
             if (ok) {
                 currentDisc = runCatching { session.getCurrentDisk() }.getOrDefault(currentDisc)

@@ -40,6 +40,10 @@ object Prefs {
         get() = sp.getString("core", "rearmed") ?: "rearmed"
         set(v) = sp.edit().putString("core", v).apply()
 
+    /** Emulator chosen for one game ("rearmed" or "swan"); starts from the old app-wide choice. */
+    fun coreFor(g: Game): String = sp.getString("core_${g.id}", null) ?: core
+    fun setCoreFor(g: Game, v: String) = sp.edit().putString("core_${g.id}", v).apply()
+
     /** SwanStation internal resolution multiplier. */
     var swanScale: Int
         get() = sp.getInt("swan_scale", 3)

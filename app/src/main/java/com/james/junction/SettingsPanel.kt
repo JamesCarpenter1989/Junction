@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -22,15 +26,17 @@ import androidx.compose.ui.unit.dp
  * Graphics tab. [onChanged] lets a running game apply changes straight away.
  */
 @Composable
-fun SettingsPanel(inGame: Boolean = false, onChanged: () -> Unit = {}) {
+fun SettingsPanel(inGame: Boolean = false, game: Game? = null, onChanged: () -> Unit = {}) {
     val context = LocalContext.current
-    var core by remember { mutableStateOf(Prefs.core) }
+    val games = if (game != null) listOf(game) else Game.entries
+    val cores = remember { mutableStateMapOf<Game, String>().apply { games.forEach { put(it, Prefs.coreFor(it)) } } }
     var swanScale by remember { mutableIntStateOf(Prefs.swanScale) }
     var swSoft by remember { mutableStateOf(Prefs.swanSoftware) }
     var pgxp by remember { mutableStateOf(Prefs.pgxp) }
     var texFilter by remember { mutableStateOf(Prefs.texFilter) }
     val swanReady = Store.swanInstalled(context) && Store.hasBios(context)
-    val usingSwan = core == "swan" && swanReady
+    val usingSwan = swanReady && games.any { cores[it] == "swan" }
+    val usingStandard = games.any { cores[it] != "swan" || !swanReady }
     var hd by remember { mutableStateOf(Prefs.hdResolution) }
     var filter by remember { mutableStateOf(Prefs.filter) }
     var ff by remember { mutableIntStateOf(Prefs.ffSpeed) }
@@ -41,22 +47,27 @@ fun SettingsPanel(inGame: Boolean = false, onChanged: () -> Unit = {}) {
         Tile("Accent colour", "Changes the whole app") { AccentPicker() }
 
         Tile(
-            "Emulator",
+            if (game != null) "Emulator for this game" else "Emulator per game",
             when {
                 !Store.swanInstalled(context) -> "Standard. The sharper emulator isn't included in this build"
                 !Store.hasBios(context) -> "Standard. Add a BIOS in Settings to unlock Sharper"
-                core == "swan" -> "Sharper: HD up to 5×, no wobbly polygons" + if (inGame) ". Restart the game to switch" else ""
-                else -> "Standard: fast, no BIOS needed" + if (inGame) ". Restart the game to switch" else ""
+                else -> "Standard keeps backgrounds and FMVs smooth. Sharper makes 3D sharper and steadier" +
+                    if (inGame) ". Restart the game to switch" else ""
             }
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip("Standard", core != "swan" || !swanReady) { core = "rearmed"; Prefs.core = "rearmed"; onChanged() }
-                if (swanReady) Chip("Sharper", core == "swan") { core = "swan"; Prefs.core = "swan"; onChanged() }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                games.forEach { g ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (game == null) Text(g.numeral, style = Type.button.copy(color = J.text), modifier = Modifier.width(44.dp))
+                        Chip("Standard", cores[g] != "swan" || !swanReady) { cores[g] = "rearmed"; Prefs.setCoreFor(g, "rearmed"); onChanged() }
+                        if (swanReady) Chip("Sharper", cores[g] == "swan") { cores[g] = "swan"; Prefs.setCoreFor(g, "swan"); onChanged() }
+                    }
+                }
             }
         }
 
         if (usingSwan) {
-            Tile("3D resolution", "${swanScale}× the PS1's resolution" + if (inGame) " (applies on restart)" else "") {
+            Tile(if (usingStandard) "Sharper: 3D resolution" else "3D resolution", "${swanScale}× the PS1's resolution" + if (inGame) " (applies on restart)" else "") {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(2, 3, 4, 5).forEach { n ->
                         Chip("$n×", swanScale == n) { swanScale = n; Prefs.swanScale = n; onChanged() }
@@ -83,8 +94,9 @@ fun SettingsPanel(inGame: Boolean = false, onChanged: () -> Unit = {}) {
                     Chip("Software", swSoft) { swSoft = true; Prefs.swanSoftware = true; onChanged() }
                 }
             }
-        } else {
-            Tile("3D resolution", if (hd) "2×: sharper 3D models, but can look patchy over pre-rendered backgrounds" else "Original: best match for these games' pre-rendered backgrounds") {
+        }
+        if (usingStandard) {
+            Tile(if (usingSwan) "Standard: resolution" else "3D resolution", if (hd) "2×: sharper 3D models, but can look patchy over pre-rendered backgrounds" else "Original: best match for these games' pre-rendered backgrounds") {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Chip("1×", !hd) { hd = false; Prefs.hdResolution = false; onChanged() }
                     Chip("2×", hd) { hd = true; Prefs.hdResolution = true; onChanged() }

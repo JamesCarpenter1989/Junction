@@ -78,9 +78,11 @@ class MainActivity : ComponentActivity() {
             Prefs.running = ""
             val badResume = Prefs.resuming.let { id -> Game.fromId(id)?.let { Store.quarantineAutosave(this, it) } } == true
             Prefs.resuming = ""
-            val switched = stopped == "swan" && !badResume
-            if (switched) Prefs.core = "rearmed"
-            crashNotice = CrashNotice(switched, CrashReport.collect(this, stopped), badResume)
+            val stoppedCore = stopped.substringBefore(':')
+            val stoppedGame = Game.fromId(stopped.substringAfter(':', ""))
+            val switched = stoppedCore == "swan" && !badResume
+            if (switched) { if (stoppedGame != null) Prefs.setCoreFor(stoppedGame, "rearmed") else Prefs.core = "rearmed" }
+            crashNotice = CrashNotice(switched, CrashReport.collect(this, stoppedCore), badResume)
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -228,7 +230,7 @@ private fun LibraryScreen(refresh: Int, bump: () -> Unit) {
                 Text("The emulator stopped", style = Type.heading)
                 Text(
                     if (n.badResume) "The emulator stopped while loading the Sharper autosave, so that autosave has been put aside. Your other saves and memory card are safe. Copy the report and send it to Claude."
-                    else if (n.switchedBack) "The Sharper emulator closed unexpectedly, so Junction has switched back to Standard. Your saves are safe. Copy the report and send it to Claude to get it fixed."
+                    else if (n.switchedBack) "The Sharper emulator closed unexpectedly, so Junction has switched this game back to Standard. Your saves are safe. Copy the report and send it to Claude to get it fixed."
                     else "The game closed unexpectedly. Your saves are safe. Copy the report and send it to Claude if it keeps happening.",
                     style = Type.small
                 )

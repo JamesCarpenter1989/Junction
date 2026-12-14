@@ -21,7 +21,7 @@ object Store {
     fun savesDir(c: Context) = File(c.filesDir, "saves").apply { mkdirs() }
     /** Save states only work with the core that made them, so each core has its own folder. */
     fun statesDir(c: Context, g: Game) =
-        (if (activeCore(c) == "swan") File(c.filesDir, "states/${g.id}/swan") else File(c.filesDir, "states/${g.id}")).apply { mkdirs() }
+        (if (activeCore(c, g) == "swan") File(c.filesDir, "states/${g.id}/swan") else File(c.filesDir, "states/${g.id}")).apply { mkdirs() }
 
     /** Write to a temporary file then swap it in, so a save cut short never leaves a broken file. */
     fun writeSafely(f: File, bytes: ByteArray) {
@@ -42,11 +42,24 @@ object Store {
     fun swanInstalled(c: Context) = File(c.applicationInfo.nativeLibraryDir, SWAN_LIB).exists()
 
     /** The core that will actually run: Sharper only when chosen, installed and a BIOS is present. */
-    fun activeCore(c: Context): String =
-        if (Prefs.core == "swan" && swanInstalled(c) && hasBios(c)) "swan" else "rearmed"
+    fun activeCore(c: Context, g: Game): String =
+        if (Prefs.coreFor(g) == "swan" && swanInstalled(c) && hasBios(c)) "swan" else "rearmed"
 
-    fun coreLibrary(c: Context): File =
-        File(c.applicationInfo.nativeLibraryDir, if (activeCore(c) == "swan") SWAN_LIB else REARMED_LIB)
+    fun coreLibrary(c: Context, g: Game): File =
+        File(c.applicationInfo.nativeLibraryDir, if (activeCore(c, g) == "swan") SWAN_LIB else REARMED_LIB)
+
+    /** Copy a game's memory card into saves/backup when it has changed; keeps the newest 10. */
+    fun backupCard(c: Context, g: Game) {
+        val card = sramFile(c, g)
+        if (!card.exists() || card.length() == 0L) return
+        val dir = File(savesDir(c), "backup").apply { mkdirs() }
+        val old = dir.listFiles { f -> f.name.startsWith("${g.id}-") }?.sortedBy { it.name } ?: emptyList()
+        val bytes = card.readBytes()
+        if (old.lastOrNull()?.readBytes()?.contentEquals(bytes) == true) return
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.UK).format(java.util.Date())
+        File(dir, "${g.id}-$stamp.srm").writeBytes(bytes)
+        (old + File(dir, "${g.id}-$stamp.srm")).sortedBy { it.name }.dropLast(10).forEach { it.delete() }
+    }
     fun coverFile(c: Context, g: Game) = File(File(c.filesDir, "covers").apply { mkdirs() }, "${g.id}.img")
     fun sramFile(c: Context, g: Game) = File(savesDir(c), "${g.id}.srm")
     fun stateFile(c: Context, g: Game, slot: Int) = File(statesDir(c, g), "slot$slot.state")
